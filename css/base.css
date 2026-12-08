@@ -1,0 +1,117 @@
+/* 无尽的开船 — 基础版式与像素框架 */
+:root {
+  --ink: #050c14;
+  --deep: #071521;
+  --panel: rgba(8, 22, 34, 0.9);
+  --panel-solid: #0a1b29;
+  --line: #2c5a6e;
+  --line-soft: rgba(90, 150, 165, 0.28);
+  --text: #d6e6e1;
+  --dim: #7fa3a8;
+  --gold: #e8c07a;
+  --gold-dim: #a98b52;
+  --red: #d9695a;
+  --green: #7fbf8f;
+  --cyan: #8fd0d6;
+  --amber: #e0a95a;
+  --font: "Courier New", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #03070c;
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 30%, #0b1e2c 0%, #03070c 70%),
+    #03070c;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: #061019;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px #02060a, 0 0 60px rgba(0, 0, 0, 0.8);
+  touch-action: none;
+}
+
+#sea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#scanlines {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.1) 0px,
+    rgba(0, 0, 0, 0.1) 1px,
+    rgba(255, 255, 255, 0.012) 1px,
+    rgba(255, 255, 255, 0.012) 2px
+  );
+  mix-blend-mode: multiply;
+}
+
+.hidden { display: none !important; }
+
+button {
+  font-family: var(--font);
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.pixel-panel {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  box-shadow: inset 0 0 0 1px rgba(120, 190, 200, 0.14), 0 0 0 2px #03080c;
+}
+
+.x-btn {
+  width: 30px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--gold);
+  border: 2px solid var(--line);
+  background: #0a1c28;
+}
+.x-btn:hover { background: #173243; }
+
+.only-touch { display: none; }
+@media (pointer: coarse) {
+  .only-key { display: none; }
+  .only-touch { display: inline; }
+}
