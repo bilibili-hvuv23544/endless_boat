@@ -22,11 +22,11 @@ python3 start_server.py
 
 ### 单链接试玩版
 
-`无尽的开船_在线试玩.html` 是给“只发一个链接”准备的构建：它把 4 个 CSS、16 个 JS 和 33 个 SVG 全部内联进一个 HTML，双击或上传到任意静态托管即可直接玩，不需要旁边放 `assets/` 目录。
+`Endless-Sailing_Html.html` 是给准备用于其它服务器软件使用的，将所有资源给合并到同一个html文件中，这样会导致无法允许用户下载PWA。
 
-- 正式版 / 源码仍坚持“多文件 + 服务器外部 SVG + PWA”的结构；单文件只是传播用的构建产物。
+- 原版本仍坚持“多文件 + 服务器外部 SVG + PWA”的结构；单文件只是传播用的构建产物。
 - 单文件版不注册 Service Worker、不显示 PWA 安装入口；JSON 下载和 localStorage 存档仍可用。
-- 每次改完源码后可重新生成：`python3 tools/build_single.py`。
+- 每次改完源码后可重新生成：`python3 game-tools/build_single.py`。
 
 ### 安装为 PWA
 
@@ -43,7 +43,7 @@ python3 start_server.py
 
 - 输入玩家名（1–12 个字符）。
 - 同时给 8 名船员起名；每行左侧是固定职务，右侧是名字输入框。
-- 不填写船员名时，会使用职务对应的默认名（老陈、阿海、林墨、苏禾、铁柱、阿四、阿秀、二狗）。
+- 不填写船员名时，会使用职务对应的默认名（老陈、阿海、林墨、苏禾、铁柱、阿四、阿秀、二狗。名字由AI生成）。
 - 玩家名和 8 个船员名写入 Cookie `endless_sailing_profile_v2`，同时镜像到 localStorage。Cookie 的 `Max-Age` 设置为 10 年；浏览器实际通常把持久 Cookie 截到约 400 天，界面和本文都如实注明，不承诺“永久”。localStorage 镜像没有到期日，可在这台设备上长期回填。
 - 下次打开时，名册会自动填好；首次打开时输入框为空，只显示占位提示，避免把默认名误当成已经填好的名字。
 
@@ -193,7 +193,6 @@ sw.js                      Service Worker，缓存 58 个资源
 start_server.py            本地 HTTP 服务（默认 8000，no-cache）
 README.md
 preview.png                详细船体预览
-preview-title.png          标题页预览
 无尽的开船_在线试玩.html    单文件试玩版（内联全部资源）
 
 css/
@@ -224,7 +223,7 @@ assets/
   svg/                     33 个外部 SVG
   icons/                   PWA 192 / 512 PNG
 
-tools/
+game-tools/
   gen_assets.py            SVG 资产生成脚本
   build_single.py          生成单文件在线试玩版
 ```
@@ -242,7 +241,7 @@ tools/
 ## 已知边界
 
 - Cookie 的“无有效天数”在浏览器层面做不到绝对永久：代码设 10 年，Chrome / Safari 等通常截到约 400 天；localStorage 镜像是本机长期回填的主要保障。
-- `file://` 下 Service Worker 不能注册，PWA 安装和离线缓存不可用；外部 SVG 仍能加载。
+- `file://` 下(直接用浏览器打开index.html) Service Worker 不能注册，PWA 安装和离线缓存不可用；外部 SVG 无法加载，因为浏览器会拦截这种CORS(浏览器认为是这样的)。
 - 详细船体的“自由改装”是船型切换、设备装卸和水密门布置，不改变舱室数量或甲板几何；三张甲板剖面是固定的 SVG。
 - 存档是本地文件 / localStorage，不含云端同步；换设备请用「下载 JSON」再导入。
 
