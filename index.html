@@ -2434,7 +2434,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       </div>
 
       <button class="cabin-btn" id="btn-cabin">船舱 <span>Tab</span></button>
-      <button class="interior-btn" id="btn-interior">进入船内 <span>I</span></button>
+      <button class="interior-btn" id="btn-interior">离开驾驶操作 <span>I</span></button>
       <button class="map-btn" id="btn-emap">电子海图 <span>M</span></button>
       <button class="detail-btn" id="btn-shipview">详细船体 <span>V</span></button>
       <div id="fishing" class="hidden">
@@ -11660,6 +11660,11 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     init: function () {
       this.canvas = document.getElementById('fish-canvas');
       this.el = document.getElementById('fishing');
+      // 钓鱼罩要压在船内 / 岛上场景之上：#hud 是 z-index:4 的层叠上下文，挪到 #stage 下才能盖住它们
+      if (this.el && this.el.parentElement && this.el.parentElement.id === 'hud') {
+        const stage = document.getElementById('stage');
+        if (stage) stage.appendChild(this.el);
+      }
       if (!this.canvas) return;
       this.ctx = this.canvas.getContext('2d');
       const self = this;
@@ -11693,7 +11698,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     },
 
     // ——— 开合 ———
-    open: function (g) {
+    open: function (g, fromDeck) {
       if (!this.el) return;
       if (g.ship.speed > 0.7) {
         G.UI.toast('船还在走（' + (g.ship.speed * 1.944).toFixed(1) + ' 节）。停车，或者抛锚，才能下钩。', 'warn');
@@ -11707,9 +11712,11 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.openFlag = true;
       this.reset();
       this.el.classList.remove('hidden');
-      if (G.Interior && G.Interior.openFlag) G.Interior.close();
+      const head = this.el.querySelector('.fish-head b');
+      if (head) head.textContent = fromDeck ? '上甲板下钩' : '停船下钩';
+      if (G.Interior && G.Interior.openFlag && !fromDeck) G.Interior.close();
       this.zone = 0.42 + Math.random() * 0.16;
-      G.UI.toast('把钩甩出去：按空格抛竿。', 'info');
+      G.UI.toast(fromDeck ? '扶着上甲板的栏杆下钩：按空格抛竿。' : '把钩甩出去：按空格抛竿。', 'info');
     },
 
     close: function () {
@@ -14227,9 +14234,15 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (this.openFlag) return;
       this.g = g || G.Game.g;
       this.openFlag = true;
-      this.deck = 'main';
-      const spot = this.hatch(this.deck);
-      const sp = this.safeSpot(spot.x, spot.y - 26);
+      this.deck = 'upper';            // 离开舵轮，先站到上甲板，再沿梯子下舱
+      const helm = this.sections().filter(function (x) { return x.id === 'bow'; })[0];
+      let sp;
+      if (helm) {
+        const hr = this.roomRect(helm);
+        sp = this.safeSpot(hr.cx, hr.cy + hr.h * 0.2);
+      } else {
+        sp = this.safeSpot(350, 180);
+      }
       this.px = sp.x;
       this.py = sp.y;
       this.vx = this.vy = 0;
@@ -14247,7 +14260,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (G.EMap && G.EMap.openFlag) G.EMap.close();
       this.resize();
       this.refreshChrome();
-      G.UI.toast('进入船内：舵与车钟锁死，但船还在漂流。E 互动，Esc 回甲板。', 'info');
+      G.UI.toast('离开驾驶操作：舵与车钟锁死，船还在漂流。WASD 走动，E 互动，I 或 Esc 回驾驶。', 'info');
       G.Audio.play('click', 0.5);
     },
 
@@ -14265,7 +14278,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (!valid || id === this.deck) return;
       this.deck = id;
       const spot = this.hatch(id);
-      const sp2 = this.safeSpot(spot.x, spot.y - 26);
+      const sp2 = this.safeSpot(spot.x, spot.y - 46);
       this.px = sp2.x;
       this.py = sp2.y;
       this.vx = this.vy = 0;
@@ -14346,24 +14359,62 @@ body.island-open #hud > *:not(#toasts) { display: none; }
 
     doorOf: function (sec) {
       let d = this.doors[sec.id];
+      const side = this.doorSideFor(sec);
       if (!d) {
-        const side = (sec.slot.y + sec.slot.h / 2) < 50 ? 'bottom' : 'top';
         d = this.doors[sec.id] = { side: side, open: true };
+      } else if (d.side !== side) {
+        d.side = side;                 // 老存档里的朝向按新规则纠正
       }
       return d;
+    },
+
+    /** 门开在哪面墙：挑不贴着别的舱室、朝向船外的那一面 */
+    doorSideFor: function (sec) {
+      const self = this;
+      const r = this.roomRect(sec);
+      const others = this.sections().filter(function (o) { return o.id !== sec.id; })
+        .map(function (o) { return self.roomRect(o); });
+      const gapTo = function (x, y) {
+        let best = 999;
+        others.forEach(function (o) {
+          const cx = U.clamp(x, o.x, o.x + o.w);
+          const cy = U.clamp(y, o.y, o.y + o.h);
+          best = Math.min(best, U.dist(x, y, cx, cy));
+        });
+        return Math.min(best, 140);
+      };
+      const cands = [
+        { side: 'left', x: r.x, y: r.cy, out: PAD.cx - r.x },
+        { side: 'right', x: r.x + r.w, y: r.cy, out: r.x + r.w - PAD.cx },
+        { side: 'top', x: r.cx, y: r.y, out: PAD.cy - r.y },
+        { side: 'bottom', x: r.cx, y: r.y + r.h, out: (r.y + r.h) - PAD.cy }
+      ];
+      let best = null, bestScore = -1e9;
+      cands.forEach(function (c) {
+        const gap = gapTo(c.x, c.y);
+        if (gap < 18) return;          // 别对着隔壁舱室开门，不然走不进去
+        const score = c.out + gap * 0.6;
+        if (score > bestScore) { bestScore = score; best = c; }
+      });
+      if (!best) {
+        cands.forEach(function (c) {
+          const gap = gapTo(c.x, c.y);
+          if (gap > bestScore) { bestScore = gap; best = c; }
+        });
+      }
+      return best ? best.side : 'bottom';
     },
 
     doorRect: function (sec) {
       const r = this.roomRect(sec);
       const d = this.doorOf(sec);
-      const hw = this.DOOR_W / 2;
-      return {
-        sec: sec,
-        x: r.cx,
-        y: d.side === 'bottom' ? r.y + r.h : r.y,
-        side: d.side,
-        open: d.open
-      };
+      const P = this.WALL_PAD, T = this.WALL_T;
+      let x = r.cx, y = r.y + r.h;
+      if (d.side === 'top') y = r.y - P - T / 2;
+      else if (d.side === 'bottom') y = r.y + r.h + P + T / 2;
+      else if (d.side === 'left') { x = r.x - P - T / 2; y = r.cy; }
+      else { x = r.x + r.w + P + T / 2; y = r.cy; }
+      return { sec: sec, x: x, y: y, side: d.side, open: d.open };
     },
 
     /** 玩家附近这一层所有的门 */
@@ -14399,8 +14450,22 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const gap0 = dr.x - this.DOOR_W / 2;
       const gap1 = dr.x + this.DOOR_W / 2;
       const out = [];
-      out.push({ x: x0 - T, y: y0, w: T, h: y1 - y0 });          // 左
-      out.push({ x: x1, y: y0, w: T, h: y1 - y0 });              // 右
+      const leftGap = dr.side === 'left' && dr.open;
+      const rightGap = dr.side === 'right' && dr.open;
+      const gy0 = dr.y - this.DOOR_W / 2;
+      const gy1 = dr.y + this.DOOR_W / 2;
+      if (leftGap) {
+        out.push({ x: x0 - T, y: y0, w: T, h: Math.max(0, gy0 - y0) });
+        out.push({ x: x0 - T, y: gy1, w: T, h: Math.max(0, y1 - gy1) });
+      } else {
+        out.push({ x: x0 - T, y: y0, w: T, h: y1 - y0 });
+      }
+      if (rightGap) {
+        out.push({ x: x1, y: y0, w: T, h: Math.max(0, gy0 - y0) });
+        out.push({ x: x1, y: gy1, w: T, h: Math.max(0, y1 - gy1) });
+      } else {
+        out.push({ x: x1, y: y0, w: T, h: y1 - y0 });
+      }
       const topGap = dr.side === 'top' && dr.open;
       const botGap = dr.side === 'bottom' && dr.open;
       if (topGap) {
@@ -14459,6 +14524,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (!this.openFlag) return;
       const g = this.g;
       if (!g) return;
+      if (G.Fishing && G.Fishing.openFlag) return;   // 在上甲板垂钓时人别乱走
       this.actCd = Math.max(0, this.actCd - dt);
       this.talkCd = Math.max(0, this.talkCd - dt);
       if (G.UI.saveOpen) return;
@@ -14496,6 +14562,14 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         this.vx *= 0.2;
         this.vy *= 0.2;
       }
+      // 梯子是实的：不能从贴图上穿过去，贴着它按 E 才能上下
+      const lad = this.hatch(this.deck);
+      if (Math.abs(this.px - lad.x) < 28 && Math.abs(this.py - lad.y) < 28) {
+        this.px = oldX;
+        this.py = oldY;
+        this.vx *= 0.25;
+        this.vy *= 0.25;
+      }
       // 船壳是椭圆：把玩家夹在里面
       const nx = (this.px - PAD.cx) / PAD.x;
       const ny = (this.py - PAD.cy) / PAD.y;
@@ -14531,16 +14605,25 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       return best;
     },
 
+    deckNameOf: function (id) {
+      const d = G.Ship.DECKS.filter(function (x) { return x.id === id; })[0];
+      return d ? d.name : id;
+    },
+
     /** 收集脚边能做的事：一件事就直接做，几件事就弹选择框 */
     computeNear: function () {
+      const self = this;
       const g = this.g;
       const s = g.ship;
       const out = { kind: 'room', opts: [] };
       const hatch = this.hatch(this.deck);
       if (U.dist(this.px, this.py, hatch.x, hatch.y) < 62) {
         out.kind = 'hatch';
-        out.opts.push({ act: 'hatch', label: '爬梯子 · 换一层甲板' });
-        out.label = '爬梯子';
+        // 上甲板只通往主甲板；主甲板的梯子上下两头都能去（多个操作走 E 弹窗）
+        (this.deck === 'main' ? ['upper', 'hold'] : ['main']).forEach(function (id) {
+          out.opts.push({ act: 'hatch', to: id, label: '爬梯子到' + self.deckNameOf(id) });
+        });
+        out.label = out.opts.length > 1 ? '爬梯子（两个方向）' : out.opts[0].label;
         return out;
       }
       const rm = this.roomAt();
@@ -14593,7 +14676,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const n = this.near;
       if (!n) return;
       if (n.kind === 'hatch') {
-        hint.innerHTML = '<b>E</b> 换一层甲板（当前：' + this.deckName() + '）';
+        hint.innerHTML = '<b>E</b> 爬梯子（当前：' + this.deckName() + '）';
         return;
       }
       const sec = n.sec;
@@ -14756,9 +14839,8 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const s = g.ship;
       const sec = o.sec || n.sec;
       if (o.act === 'hatch') {
-        const order = ['hold', 'main', 'upper'];
-        const i = order.indexOf(this.deck);
-        this.setDeck(order[(i + 1) % order.length], true);
+        const to = o.to || (this.deck === 'hold' ? 'main' : this.deck === 'upper' ? 'main' : 'upper');
+        this.setDeck(to, true);
         this.actCd = 0.4;
         return;
       }
@@ -14849,11 +14931,15 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       // 每帧重置变换，防止某次 save/restore 不平衡把画布越推越远
       ctx.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const bg = ctx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, '#061520');
-      bg.addColorStop(1, '#03090f');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
+      if (this.deck === 'upper') {
+        this.drawSea(ctx, w, h);        // 上甲板外面就是海
+      } else {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#061520');
+        bg.addColorStop(1, '#03090f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+      }
 
       ctx.save();
       ctx.translate(this.ox, this.oy);
@@ -14867,6 +14953,15 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.drawPlayer(ctx);
       ctx.restore();
 
+      // 上甲板夜里压暗（甲板本身也吃夜色）
+      if (this.deck === 'upper') {
+        const night = 1 - G.Ocean.lightLevel();
+        if (night > 0.08) {
+          ctx.fillStyle = 'rgba(8,20,34,' + (night * 0.46).toFixed(3) + ')';
+          ctx.fillRect(0, 0, w, h);
+        }
+      }
+
       // 船体状态角标
       ctx.save();
       ctx.font = '10px "Courier New", monospace';
@@ -14876,16 +14971,122 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       ctx.restore();
     },
 
+    /** 上甲板外面就是海：浪、白沫、尾迹、雨雾和夜色都跟着真实海洋状态走 */
+    drawSea: function (ctx, w, h) {
+      const g = this.g;
+      const O = G.Ocean;
+      const s = O.s;
+      const t = s.time;
+      const light = O.lightLevel();
+      const night = 1 - light;
+      const mix = function (a, b, k) {
+        const pa = [parseInt(a.slice(1, 3), 16), parseInt(a.slice(3, 5), 16), parseInt(a.slice(5, 7), 16)];
+        const pb = [parseInt(b.slice(1, 3), 16), parseInt(b.slice(3, 5), 16), parseInt(b.slice(5, 7), 16)];
+        const out = [];
+        for (let i = 0; i < 3; i++) out.push(Math.round(pa[i] + (pb[i] - pa[i]) * k));
+        return 'rgb(' + out.join(',') + ')';
+      };
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, mix('#20596f', '#061420', night * 0.86));
+      bg.addColorStop(0.6, mix('#17485f', '#050f19', night * 0.86));
+      bg.addColorStop(1, mix('#0e3444', '#030b12', night * 0.86));
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 浪花短线：沿风向拉长，浪越高越亮
+      const amp = Math.max(0.4, s.waveAmp);
+      const cdx = Math.cos(s.windDir), cdy = Math.sin(s.windDir) * 0.7;
+      ctx.lineWidth = 1.3;
+      ctx.lineCap = 'round';
+      for (let y = -28; y < h + 28; y += 26) {
+        for (let x = -28; x < w + 28; x += 26) {
+          const wob = O.waveHeightAt(x * 0.9 + 140, y * 1.6 + 80, t);
+          const k = U.clamp((wob - 0.10) / (amp * 1.05), 0, 1);
+          if (k < 0.2) continue;
+          const len = 6 + k * 16;
+          ctx.strokeStyle = 'rgba(206,238,246,' + (0.05 + k * 0.28 * (0.45 + light * 0.55)).toFixed(3) + ')';
+          ctx.lineWidth = 1 + k * 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x - cdx * len, y - cdy * len);
+          ctx.lineTo(x + cdx * len, y + cdy * len);
+          ctx.stroke();
+        }
+      }
+      // 大涌：几道很淡的长浪，给水一点纵深
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 9; i++) {
+        const y0 = ((i * 97 + t * 26) % (h + 160)) - 80;
+        ctx.strokeStyle = 'rgba(190,228,238,' + (0.03 + light * 0.035).toFixed(3) + ')';
+        ctx.beginPath();
+        for (let x = -40; x <= w + 40; x += 40) {
+          const yy = y0 + Math.sin((x * 0.008) + i * 1.7 + t * 0.6) * (7 + amp * 4);
+          if (x === -40) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+
+      // 行船的搅水：贴着船壳的一圈白浪花，船越快越浓，重心压在船尾
+      const kn = Math.abs((g.ship.speed || 0) * 1.944);
+      if (kn > 0.35) {
+        const sc = this.scale || 1;
+        const k = U.clamp(kn / 10, 0, 1);
+        const cx = this.ox + 470 * sc;
+        const cy = this.oy + 232 * sc;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, 0.46);
+        const halo = ctx.createRadialGradient(0, 0, 330 * sc, 0, 0, 590 * sc);
+        halo.addColorStop(0, 'rgba(216,242,248,' + (0.20 * k).toFixed(3) + ')');
+        halo.addColorStop(0.6, 'rgba(216,242,248,' + (0.075 * k).toFixed(3) + ')');
+        halo.addColorStop(1, 'rgba(216,242,248,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, 590 * sc, 0, U.PI2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 雨
+      if (s.weather === 'rain' || s.weather === 'storm') {
+        const n = s.weather === 'storm' ? 150 : 90;
+        ctx.strokeStyle = 'rgba(186,214,228,' + (s.weather === 'storm' ? 0.20 : 0.14) + ')';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < n; i++) {
+          const rx = ((i * 137.5 + t * 420) % (w + 120)) - 60;
+          const ry = ((i * 61.3 + t * 1100) % (h + 160)) - 80;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 8, ry + 24);
+          ctx.stroke();
+        }
+      }
+      if (s.weather === 'fog') {
+        ctx.fillStyle = 'rgba(158,178,186,0.26)';
+        ctx.fillRect(0, 0, w, h);
+      }
+      if (night > 0.08) {
+        ctx.fillStyle = 'rgba(4,10,18,' + (night * 0.5).toFixed(3) + ')';
+        ctx.fillRect(0, 0, w, h);
+      }
+    },
+
     drawHull: function (ctx) {
       const g = this.g;
       const heel = U.clamp(g.ship.heel, -0.35, 0.35) * 26;
       ctx.save();
       ctx.translate(0, heel * 0.12);
-      // 阴影
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(510, 240, 470, 200, 0, 0, U.PI2);
-      ctx.fill();
+      // 阴影：舱内是纯色底，需要投影；上甲板底下是真海，改成一圈贴着船壳的水晕
+      if (this.deck === 'upper') {
+        ctx.fillStyle = 'rgba(6,22,32,0.20)';
+        ctx.beginPath();
+        ctx.ellipse(512, 242, 466, 196, 0, 0, U.PI2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(510, 240, 470, 200, 0, 0, U.PI2);
+        ctx.fill();
+      }
 
       // 船壳
       ctx.beginPath();
@@ -14899,6 +15100,17 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       ctx.closePath();
       ctx.fillStyle = '#5d3f28';
       ctx.fill();
+      // 上甲板：船壳贴着一圈白沫
+      if (this.deck === 'upper') {
+        const kn = Math.abs((g.ship.speed || 0) * 1.944);
+        const foam = 0.16 + Math.min(0.26, kn * 0.02);
+        ctx.strokeStyle = 'rgba(198,236,244,' + (foam * 0.45).toFixed(3) + ')';
+        ctx.lineWidth = 26;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(206,240,248,' + foam.toFixed(3) + ')';
+        ctx.lineWidth = 11;
+        ctx.stroke();
+      }
       ctx.strokeStyle = '#2a1a10';
       ctx.lineWidth = 6;
       ctx.stroke();
@@ -15379,58 +15591,82 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         // 门：开着是亮缺口 + 一道开门弧线；关着是一块压下来的门板
         const dr = self.doorRect(sec);
         const hw = self.DOOR_W / 2;
-        const dy = dr.side === 'bottom' ? r.y + r.h : r.y;
-        const up = dr.side === 'bottom' ? -1 : 1;
+        const side = dr.side;
+        const vert = side === 'left' || side === 'right';
+        // 门扇往舱里开：ix/iy 是朝舱内的方向，wx/wy 是沿着墙的方向
+        const ix = side === 'left' ? 1 : side === 'right' ? -1 : 0;
+        const iy = side === 'top' ? 1 : side === 'bottom' ? -1 : 0;
+        const wx = vert ? 0 : 1, wy = vert ? 1 : 0;
         ctx.save();
         // 门框两侧的短墩
         ctx.fillStyle = 'rgba(60,34,18,0.95)';
-        ctx.fillRect(dr.x - hw - 4, dy - 3, 5, 6);
-        ctx.fillRect(dr.x + hw - 1, dy - 3, 5, 6);
+        [-1, 1].forEach(function (sign) {
+          const px = dr.x + wx * sign * (hw + 4);
+          const py = dr.y + wy * sign * (hw + 4);
+          ctx.fillRect(px - 3, py - 3, 6, 6);
+        });
         if (dr.open) {
           // 门槛：一道虚线
           ctx.strokeStyle = 'rgba(232,192,122,0.30)';
           ctx.lineWidth = 1;
           ctx.setLineDash([3, 4]);
           ctx.beginPath();
-          ctx.moveTo(dr.x - hw, dy);
-          ctx.lineTo(dr.x + hw, dy);
+          ctx.moveTo(dr.x - wx * hw, dr.y - wy * hw);
+          ctx.lineTo(dr.x + wx * hw, dr.y + wy * hw);
           ctx.stroke();
           ctx.setLineDash([]);
-          // 门扇：贴着门框右侧站着，往舱里开
+          // 门扇：贴着门框一侧站着，往舱里旋开
           const ln = self.DOOR_W * 0.56;
-          const ox2 = dr.x + hw - 3;
-          const y0 = up > 0 ? dy + 1 : dy - ln - 1;
+          const hingeX = dr.x + wx * (hw - 3);
+          const hingeY = dr.y + wy * (hw - 3);
+          const cx2 = hingeX + ix * ln / 2;
+          const cy2 = hingeY + iy * ln / 2;
+          const hx2 = vert ? ln / 2 : 2.5;
+          const hy2 = vert ? 2.5 : ln / 2;
           ctx.fillStyle = 'rgba(122,85,48,0.92)';
           ctx.strokeStyle = 'rgba(36,20,10,0.9)';
           ctx.lineWidth = 1.2;
-          ctx.fillRect(ox2 - 2.5, y0, 5, ln);
-          ctx.strokeRect(ox2 - 2.5, y0, 5, ln);
-          ctx.fillStyle = 'rgba(232,192,122,0.9)';
-          ctx.beginPath();
-          ctx.arc(ox2, up > 0 ? y0 + ln - 6 : y0 + 6, 1.4, 0, U.PI2);
-          ctx.fill();
+          ctx.fillRect(cx2 - hx2, cy2 - hy2, hx2 * 2, hy2 * 2);
+          ctx.strokeRect(cx2 - hx2, cy2 - hy2, hx2 * 2, hy2 * 2);
+          // 木纹：横着划三条
           ctx.strokeStyle = 'rgba(200,160,105,0.45)';
           ctx.lineWidth = 0.8;
           for (let k2 = 1; k2 < 4; k2++) {
-            const ly = y0 + (ln / 4) * k2;
+            const t2 = k2 / 4;
+            const gx = hingeX + ix * ln * t2;
+            const gy = hingeY + iy * ln * t2;
             ctx.beginPath();
-            ctx.moveTo(ox2 - 2, ly);
-            ctx.lineTo(ox2 + 2, ly);
+            ctx.moveTo(gx - (vert ? 0 : 2), gy - (vert ? 2 : 0));
+            ctx.lineTo(gx + (vert ? 0 : 2), gy + (vert ? 2 : 0));
             ctx.stroke();
           }
+          // 把手
+          ctx.fillStyle = 'rgba(232,192,122,0.9)';
+          ctx.beginPath();
+          ctx.arc(hingeX + ix * (ln - 6), hingeY + iy * (ln - 6), 1.5, 0, U.PI2);
+          ctx.fill();
         } else {
           ctx.fillStyle = '#8a6034';
           ctx.strokeStyle = 'rgba(30,16,8,0.9)';
           ctx.lineWidth = 1.5;
-          ctx.fillRect(dr.x - hw, dy - 3, self.DOOR_W, 6);
-          ctx.strokeRect(dr.x - hw, dy - 3, self.DOOR_W, 6);
+          const sx2 = dr.x - (vert ? 3 : hw);
+          const sy2 = dr.y - (vert ? hw : 3);
+          const sw2 = vert ? 6 : self.DOOR_W;
+          const sh2 = vert ? self.DOOR_W : 6;
+          ctx.fillRect(sx2, sy2, sw2, sh2);
+          ctx.strokeRect(sx2, sy2, sw2, sh2);
           ctx.strokeStyle = 'rgba(232,192,122,0.4)';
           ctx.lineWidth = 1;
           for (let k = 1; k < 4; k++) {
-            const lx = dr.x - hw + k * self.DOOR_W / 4;
+            const q = k * self.DOOR_W / 4 - hw;
             ctx.beginPath();
-            ctx.moveTo(lx, dy - 2.5);
-            ctx.lineTo(lx, dy + 2.5);
+            if (vert) {
+              ctx.moveTo(dr.x - 2.5, dr.y + q);
+              ctx.lineTo(dr.x + 2.5, dr.y + q);
+            } else {
+              ctx.moveTo(dr.x + q, dr.y - 2.5);
+              ctx.lineTo(dr.x + q, dr.y + 2.5);
+            }
             ctx.stroke();
           }
         }
@@ -18079,14 +18315,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           if (G.Fishing) {
             if (G.Fishing.openFlag) G.Fishing.close();
             else if (self.g && self.g.started && !self.g.over && !self.g.modal &&
-              !G.Interior.openFlag && !G.IsleView.openFlag && !G.UI.panelOpen) G.Fishing.open(self.g);
+              !G.IsleView.openFlag && !G.UI.panelOpen) {
+              const onDeck = G.Interior.openFlag && G.Interior.deck === 'upper';
+              if (!G.Interior.openFlag || onDeck) G.Fishing.open(self.g, onDeck);
+              else G.UI.toast('走到上甲板再垂钓（离开驾驶后 W 上到上甲板），或者回车位按 G。', 'warn');
+            }
           }
         }
         if (k === 'r' || k === 'R') {
           if (self.g && self.g.started && !self.g.over && !self.g.modal) {
             if (G.GPS && G.GPS.looking) G.GPS.closeLookout();
             else if (G.Interior.openFlag) G.Interior.openLookout();
-            else G.UI.toast('瞭望要走到上甲板（I 进船内，再点上甲板）。', 'warn');
+            else G.UI.toast('瞭望要走到上甲板（按 I 离开驾驶，再走到上甲板）。', 'warn');
           }
         }
         if (k === 'Escape') {
