@@ -1355,6 +1355,7 @@ body.cabin-open .warnbar { left: 25%; max-width: 44%; }
 .sv-stat label { display: block; font-size: 8px; color: var(--dim); margin-bottom: 2px; }
 .sv-stat b { font-size: 11px; color: var(--text); font-weight: normal; }
 .sv-note { color: var(--dim); line-height: 1.65; font-size: 9px; margin-bottom: 7px; }
+.sv-note.warn { color: #e0a878; border-left: 2px solid rgba(224, 138, 106, 0.6); padding-left: 7px; }
 .sv-subhead { display: flex; align-items: baseline; justify-content: space-between; color: var(--gold); font-size: 9px; letter-spacing: 0.1em; margin: 10px 0 5px; border-bottom: 1px dotted rgba(70, 120, 135, 0.45); padding-bottom: 3px; }
 .sv-subhead span { color: var(--dim); font-size: 8px; letter-spacing: 0; }
 .sv-task-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
@@ -1470,6 +1471,8 @@ body.cabin-open .warnbar { left: 25%; max-width: 44%; }
   border: 1px solid rgba(44, 90, 110, 0.55);
 }
 .sv-refit .hull-card.on { border-color: var(--gold); background: rgba(44, 40, 22, 0.55); }
+.sv-refit .hull-card.off { opacity: 0.46; cursor: not-allowed; }
+.sv-refit .hull-card.off:hover { border-color: rgba(90, 120, 130, 0.5); }
 .sv-refit .hull-card b { display: block; font-size: 11px; color: var(--text); font-weight: normal; margin-bottom: 2px; }
 .sv-refit .hull-card small { display: block; font-size: 8px; color: var(--dim); line-height: 1.5; }
 .sv-refit .hull-card i { font-style: normal; color: var(--gold); font-size: 8px; }
@@ -2023,6 +2026,35 @@ body.island-open #hud > *:not(#toasts) { display: none; }
 .gear-btn:hover { border-color: var(--gold-dim); color: var(--gold); }
 .gear-btn.on { border-color: var(--gold); color: var(--gold); background: rgba(30, 40, 34, 0.92); }
 .gear-btn.hold { border-color: #e8846f; color: #f0a08a; }
+.gear-btn.burger-btn.on { border-color: var(--gold); color: var(--gold); }
+
+/* 汉堡菜单：抛锚/电台/音乐之外的全塞这里 */
+.gear-more {
+  position: absolute;
+  right: 112px; bottom: 104px;
+  width: 168px;
+  padding: 8px;
+  display: flex; flex-direction: column; gap: 5px;
+  background: linear-gradient(180deg, rgba(10, 26, 38, 0.98), rgba(5, 15, 23, 0.99));
+  border: 1px solid rgba(90, 150, 165, 0.6);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.62), inset 0 0 0 2px #03080c;
+  pointer-events: auto;
+  z-index: 7;
+}
+.gear-more.hidden { display: none; }
+.gear-more .gm-head { display: flex; flex-direction: column; gap: 1px; padding: 0 2px 5px; border-bottom: 1px solid rgba(90, 150, 165, 0.28); }
+.gear-more .gm-head b { font-size: 11px; color: var(--gold); letter-spacing: 0.08em; font-weight: 600; }
+.gear-more .gm-head span { font-size: 8px; color: var(--dim); }
+.gear-more .gm-row {
+  width: 100%; height: 32px; padding: 0 8px;
+  flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px;
+  font-size: 12px; text-align: left;
+}
+.gear-more .gm-row span { font-size: 10px; color: var(--text); letter-spacing: 0.02em; }
+.gear-more .gm-row:hover span { color: var(--gold); }
+.gear-more .gm-row.on { border-color: var(--gold); }
+.gear-more .gm-row.on span { color: var(--gold); }
+.gear-more .gm-day { margin-left: auto; font-style: normal; font-size: 10px; color: var(--gold); letter-spacing: 0.04em; }
 
 /* ======= 舱内布置格子 ======= */
 .cab-grid {
@@ -2116,6 +2148,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
 
 @media (max-height: 520px) {
   .gear-bar { right: 100px; bottom: 10px; gap: 3px; }
+  .gear-more { right: 100px; bottom: 58px; width: 148px; }
   .gear-btn { width: 40px; font-size: 11px; }
   .gear-btn span { display: none; }
 }
@@ -2172,6 +2205,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
 @media (max-width: 720px) {
   .fish-wrap { width: 94vw; }
   .gear-bar { right: 8px; }
+  .gear-more { right: 8px; }
 }
 
 /* ===== 设置 / 日历 / 单位 ===== */
@@ -2368,7 +2402,6 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         <button class="top-stat gear music-chip" id="top-music" title="音乐（B）">♪ 静音</button>
         <div class="top-spacer"></div>
         <div class="top-tools">
-          <button id="btn-cal" class="icon-btn cal-btn" title="航海日历（C）">📅<span id="top-day">1</span></button>
           <button id="btn-settings" class="icon-btn" title="设置 · 存档 · 单位 · 音量">⚙</button>
           <button id="btn-sound" class="icon-btn" title="声音开关">♪</button>
           <button id="btn-full" class="icon-btn" title="全屏 / 退出全屏">⛶</button>
@@ -2459,14 +2492,19 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           </div>
         </div>
       </div>
+      <div class="gear-more hidden" id="gear-more">
+        <div class="gm-head"><b>更多</b><span>点一下打开，再点收起</span></div>
+        <button class="gear-btn gm-row" id="btn-tablet" title="平板电脑">板<span>平板电脑</span></button>
+        <button class="gear-btn gm-row" id="btn-laptop" title="船载电脑">脑<span>船载电脑</span></button>
+        <button class="gear-btn gm-row" id="btn-lookout" title="瞭望（R，需在上甲板）">望<span>瞭望</span></button>
+        <button class="gear-btn gm-row" id="btn-fish" title="钓鱼（G，船要停住）">钓<span>钓鱼</span></button>
+        <button class="gear-btn gm-row" id="btn-cal" title="航海日历（C）">📅<span>航海日历</span><i class="gm-day" id="top-day">1</i></button>
+      </div>
       <div class="gear-bar" id="gear-bar">
         <button class="gear-btn" id="btn-anchor" title="抛锚 / 起锚（K）">锚<span id="gear-anchor-text">抛锚</span></button>
         <button class="gear-btn" id="btn-radio" title="短波电台（F）">台<span>电台</span></button>
         <button class="gear-btn" id="btn-music" title="音乐（B）">♪<span>音乐</span></button>
-        <button class="gear-btn" id="btn-tablet" title="平板电脑">板<span>平板</span></button>
-        <button class="gear-btn" id="btn-laptop" title="船载电脑">脑<span>电脑</span></button>
-        <button class="gear-btn" id="btn-lookout" title="瞭望（R，需在上甲板）">望<span>瞭望</span></button>
-        <button class="gear-btn" id="btn-fish" title="钓鱼（G，船要停住）">钓<span>钓鱼</span></button>
+        <button class="gear-btn burger-btn" id="btn-burger" title="更多操作">≡<span>更多</span></button>
       </div>
       <div id="toasts"></div>
     </div>
@@ -5981,6 +6019,48 @@ body.island-open #hud > *:not(#toasts) { display: none; }
                 ctx.arc(Math.cos(ba) * (r + 5), Math.sin(ba) * (r + 5), Math.max(0.9, 1.5 * bs2), 0, U.PI2);
                 ctx.fill();
               }
+              // 泊位：岸壁上的号码牌与系缆桩；带船坞的那一个多画一块船台
+              (o.berths || []).forEach(function (bt) {
+                const c0 = Math.cos(bt.a), s0 = Math.sin(bt.a);
+                // 系缆桩：贴岸壁一对
+                ctx.fillStyle = 'rgba(38,34,30,0.92)';
+                [-0.028, 0.028].forEach(function (off) {
+                  ctx.beginPath();
+                  ctx.arc(Math.cos(bt.a + off) * (r + 5), Math.sin(bt.a + off) * (r + 5) * 0.88,
+                    Math.max(1, 2 * bs2), 0, U.PI2);
+                  ctx.fill();
+                });
+                // 号码牌：贴在岸壁上的一小块亮牌
+                const lx = c0 * (r * 0.975), ly = s0 * (r * 0.975) * 0.88;
+                const lw = Math.max(7, 10 * bs2), lh = Math.max(5, 7 * bs2);
+                ctx.save();
+                ctx.translate(lx, ly);
+                ctx.fillStyle = bt.yard ? 'rgba(232,192,122,0.92)' : 'rgba(206,200,182,0.8)';
+                ctx.fillRect(-lw / 2, -lh / 2, lw, lh);
+                ctx.strokeStyle = 'rgba(30,26,20,0.7)';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(-lw / 2, -lh / 2, lw, lh);
+                ctx.restore();
+                // 船坞：一条凹进堆场的矩形船台 + 吊臂
+                if (bt.yard) {
+                  ctx.save();
+                  ctx.translate(c0 * r * 0.935, s0 * r * 0.935 * 0.88);
+                  ctx.rotate(bt.a);
+                  const gw = 20 * bs2, gh = 10 * bs2;
+                  ctx.fillStyle = 'rgba(96,102,100,0.92)';
+                  ctx.fillRect(-gw / 2, -gh / 2, gw, gh);
+                  ctx.fillStyle = 'rgba(70,84,92,0.9)';
+                  ctx.fillRect(-gw / 2 + 1.6 * bs2, -gh / 2 + 1.6 * bs2, gw - 3.2 * bs2, gh - 3.2 * bs2);
+                  ctx.strokeStyle = 'rgba(232,192,122,0.55)';
+                  ctx.lineWidth = Math.max(0.8, 1.1 * bs2);
+                  ctx.strokeRect(-gw / 2, -gh / 2, gw, gh);
+                  // 船台滑轨
+                  ctx.beginPath();
+                  ctx.moveTo(-gw / 2, 0); ctx.lineTo(gw / 2, 0);
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              });
               // 货棚与仓库：堆场内侧的一排铁皮顶
               (hb.sheds || []).forEach(function (sd) {
                 const sx = Math.cos(sd.a) * r * sd.d;
@@ -6058,27 +6138,27 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           ctx.save();
           ctx.translate(dx, dy);
           ctx.rotate(da);
-          const pl = o.kind === 'big' ? Math.min(r * 0.26, 150) : Math.min(r * 0.3, 70);
-          const pw = o.kind === 'big' ? Math.max(6, Math.min(16, 9 * this.zoom + 3)) : 5;
+          const pl = o.kind === 'big' ? Math.min(r * 0.16, 96) : Math.min(r * 0.2, 54);
+          const pw = o.kind === 'big' ? Math.max(5, Math.min(14, 8 * this.zoom + 3)) : 5;
           ctx.fillStyle = '#6b4a2c';
-          ctx.fillRect(r * 0.9, -pw / 2, pl, pw);
+          ctx.fillRect(0, -pw / 2, pl, pw);
           ctx.fillStyle = 'rgba(142,106,68,0.9)';
-          ctx.fillRect(r * 0.9, -pw / 2, pl, Math.max(1, pw * 0.34));
+          ctx.fillRect(0, -pw / 2, pl, Math.max(1, pw * 0.34));
           ctx.strokeStyle = 'rgba(36,22,12,0.75)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(r * 0.9, -pw / 2, pl, pw);
+          ctx.strokeRect(0, -pw / 2, pl, pw);
           // 桩
           ctx.strokeStyle = 'rgba(40,26,14,0.6)';
           for (let pz = 6; pz < pl; pz += Math.max(6, pw * 1.1)) {
             ctx.beginPath();
-            ctx.moveTo(r * 0.9 + pz, -pw / 2);
-            ctx.lineTo(r * 0.9 + pz, pw / 2);
+            ctx.moveTo(pz, -pw / 2);
+            ctx.lineTo(pz, pw / 2);
             ctx.stroke();
           }
           // T 形头
           ctx.fillStyle = '#6b4a2c';
-          ctx.fillRect(r * 0.9 + pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
-          ctx.strokeRect(r * 0.9 + pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
+          ctx.fillRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
+          ctx.strokeRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
           ctx.restore();
         }
 
@@ -7089,29 +7169,72 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.t = 0;
     },
 
-    /** 不规则海岸线：主瓣 + 两段低频谐波 + 随机抖动，避免出现圆岛 */
+    /** 不规则海岸线：大瓣 + 随机海湾 + 随机岬角 + 细碎起伏，不掺任何周期谐波 */
     makePts: function (rng, n, wob) {
+      const N = Math.max(96, Math.round((n || 28) * 4.2));
+      const arr = new Array(N).fill(1);
+      const amp = 0.8 + wob * 0.9;
+
+      // 1) 两三个大瓣：宽高斯，位置随机，决定岛的基本走向（长条 / 豆形 / 三角都不一样）
+      const lobes = 2 + Math.floor(rng() * 2.4);
+      for (let l = 0; l < lobes; l++) {
+        const c = Math.floor(rng() * N);
+        const w = Math.round(N * (0.1 + rng() * 0.13));
+        const up = (rng() < 0.62 ? 1 : -1) * (0.12 + rng() * 0.2);
+        for (let j = -w * 2; j <= w * 2; j++) {
+          const idx = (c + j + N * 2) % N;
+          arr[idx] += up * Math.exp(-(j * j) / (w * w * 0.6));
+        }
+      }
+
+      // 2) 细碎起伏：一圈带惯性的随机游走，避免轮廓像描出来的规则曲线
+      let v = 0;
+      for (let i = 0; i < N; i++) {
+        v = v * 0.72 + (rng() - 0.5) * amp * 0.05;
+        arr[i] += v;
+      }
+
+      // 3) 海湾：宽口子往里凹（不是窄缝），深度随机
+      const bays = 1 + Math.floor(rng() * 3);
+      for (let b = 0; b < bays; b++) {
+        const c = Math.floor(rng() * N);
+        const w = Math.max(3, Math.round(N * (0.022 + rng() * 0.036)));
+        const dep = 0.22 + rng() * 0.4;
+        for (let j = -w * 2; j <= w * 2; j++) {
+          const idx = (c + j + N * 2) % N;
+          arr[idx] -= dep * Math.exp(-(j * j) / (w * w * 0.55));
+        }
+      }
+
+      // 4) 岬角：较宽的凸起，伸出一块但不成尖刺
+      const caps = 1 + Math.floor(rng() * 3);
+      for (let c2 = 0; c2 < caps; c2++) {
+        const c = Math.floor(rng() * N);
+        const w = Math.max(3, Math.round(N * (0.028 + rng() * 0.045)));
+        const up = 0.13 + rng() * 0.27;
+        for (let j = -w * 2; j <= w * 2; j++) {
+          const idx = (c + j + N * 2) % N;
+          arr[idx] += up * Math.exp(-(j * j) / (w * w * 0.6));
+        }
+      }
+
+      // 5) 两遍平滑：抹掉高频毛刺，大瓣、海湾、岬角都留住
+      for (let pass = 0; pass < 2; pass++) {
+        const tmp = arr.slice();
+        for (let i = 0; i < N; i++) {
+          const a = tmp[(i - 1 + N) % N], b = tmp[i], c = tmp[(i + 1) % N];
+          arr[i] = a * 0.25 + b * 0.5 + c * 0.25;
+        }
+      }
+
       const pts = [];
-      const ph1 = rng() * U.PI2, ph2 = rng() * U.PI2, ph3 = rng() * U.PI2;
-      const lobe = 2 + Math.floor(rng() * 3);       // 2–4 个主凸起
-      const amp = wob * (1.05 + rng() * 0.5);
-      for (let i = 0; i < n; i++) {
-        const a = i / n * U.PI2;
-        const k = 1
-          + Math.sin(a * lobe + ph1) * amp * 0.55
-          + Math.sin(a * (lobe + 3) + ph2) * amp * 0.26
-          + Math.sin(a * 7 + ph3) * amp * 0.14
-          + (rng() - 0.5) * amp * 0.34;
-        pts.push({ a: a, k: Math.max(0.52, k) });
+      let sum = 0;
+      for (let i = 0; i < N; i++) { sum += arr[i]; }
+      const norm = N / sum;                    // 归一：面积跟半径对得上，别把岛撑爆
+      for (let i = 0; i < N; i++) {
+        pts.push({ a: i / N * U.PI2, k: U.clamp(arr[i] * norm, 0.42, 1.7) });
       }
-      // 一轮 Chaikin 抹掉生硬的折角，保留凹凸
-      const sm = [];
-      for (let i = 0; i < pts.length; i++) {
-        const p0 = pts[i], p1 = pts[(i + 1) % pts.length];
-        sm.push({ a: p0.a, k: p0.k * 0.75 + p1.k * 0.25 });
-        sm.push({ a: p0.a + (p1.a - p0.a) / 2, k: p0.k * 0.25 + p1.k * 0.75 });
-      }
-      return sm;
+      return pts;
     },
 
     /** 某个方向上真正的岸线距离（考虑等轴压扁 ky=0.86） */
@@ -7225,6 +7348,19 @@ body.island-open #hud > *:not(#toasts) { display: none; }
             }
           }
         }
+        // 泊位：城市与街区各 1–2 个，其中一个带船坞（换船型只能在船坞泊位、且已系泊）
+        const bCount = town === 'city' ? (rng() < 0.58 ? 2 : 1) : (rng() < 0.45 ? 2 : 1);
+        const yardIdx = bCount > 1 ? (rng() < 0.5 ? 0 : 1) : 0;
+        obj.berths = [];
+        for (let bi = 0; bi < bCount; bi++) {
+          obj.berths.push({
+            n: bi + 1,
+            a: obj.dockA + (bi === 0 ? -0.15 : 0.16),
+            yard: bi === yardIdx,
+            crane: bi === 0
+          });
+        }
+        obj.yardBerth = yardIdx + 1;
         // 港区：一段圆弧岸线，泊位区挖到深水，岸上堆集装箱
         obj.harbor = {
           a: obj.dockA,
@@ -7974,6 +8110,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     daysPaid: 0,
     debt: 0,
     rate: 0,
+    berth: 1,
     warnCd: 0,
 
     reset: function () {
@@ -7985,6 +8122,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.daysPaid = 0;
       this.debt = 0;
       this.rate = 0;
+      this.berth = 1;
       this.warnCd = 0;
     },
 
@@ -7993,13 +8131,39 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     },
 
     /** 泊位费：按岛型定价，再按船的大小加价 */
-    rateFor: function (isle, g) {
+    rateFor: function (isle, g, berth) {
       const t = (isle && isle.town) || 'city';
       const base = BASE[t] || BASE.city;
       const s = g && g.ship;
       const tons = s ? Math.round(s.maxFuel * 0.14) : 130;
       const k = U.clamp(tons / 130, 0.85, 1.65);
-      return Math.max(10, Math.round(base * k));
+      const yard = berth && berth.yard ? 8 : 0;   // 船坞泊位贵一点
+      return Math.max(10, Math.round(base * k) + yard);
+    },
+
+    /** 当前泊位：{ n, yard, a } */
+    berthOf: function (isle) {
+      if (!isle || !isle.berths || !isle.berths.length) return null;
+      const idx = Math.max(0, Math.min(isle.berths.length - 1, (this.berth || 1) - 1));
+      return isle.berths[idx];
+    },
+
+    /** 能不能换船型：必须已经系泊在这座城市/街区的船坞泊位 */
+    canRefit: function (isle, g) {
+      if (!this.active) return false;
+      const i = isle || (G.Isles && G.Isles.get(this.isleId));
+      if (!i || i.id !== this.isleId) return false;
+      const b = this.berthOf(i);
+      return !!(b && b.yard);
+    },
+
+    refitHint: function () {
+      if (!this.active) return '换船型要先把船停进城市或街区的船坞泊位：靠上港区后选「系泊」，1–2 个泊位里带船坞的那个才能动船型。';
+      const i = G.Isles && G.Isles.get(this.isleId);
+      if (!i || !i.berths) return '这里没有船坞，换不了船型。';
+      const b = this.berthOf(i);
+      if (b && b.yard) return '已系泊在' + i.name + '的 ' + b.n + ' 号船坞泊位。';
+      return '你现在挂在' + i.name + '的 ' + (b ? b.n : 1) + ' 号泊位，这里没有船坞——换到带船坞的那个泊位再改船型。';
     },
 
     /** 面板：靠泊选择、结清欠款、解缆 */
@@ -8007,12 +8171,14 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const self = this;
       const town = isle.town || 'city';
       const label = isle.townLabel || '港口';
-      const rate = this.rateFor(isle, g);
       const moored = this.active && this.isleId === isle.id;
+      const berth = moored ? this.berthOf(isle) : null;
+      const rate = this.rateFor(isle, g, berth);
       const rows = [];
       rows.push('<span data-moor="1" style="display:none"></span>');
       rows.push('<div class="pn-grid">' +
-        '<div><span>泊位</span><b>' + isle.name + ' · ' + label + '</b></div>' +
+        '<div><span>泊位</span><b>' + isle.name + ' · ' + label +
+          (berth ? ' · ' + berth.n + ' 号' + (berth.yard ? '（船坞）' : '') : '') + '</b></div>' +
         '<div><span>计费</span><b>' + rate + ' 银元 / 游戏日</b></div>' +
         '<div><span>口袋</span><b>' + Math.round(G.Econ.money) + ' 银元</b></div>' +
         '<div><span>状态</span><b>' + (moored ? '已系泊' : '临时靠泊 · 不计费') + '</b></div>' +
@@ -8029,11 +8195,22 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const acts = [];
       if (!moored) {
         acts.push({ label: '登岛（临时靠泊，不计费）', fn: function () { G.UI.closePanel(); G.IsleView.open(isle, g); } });
-        acts.push({ label: '缴缆系泊（' + rate + ' 元/日）', cls: 'main-btn', fn: function () {
-          self.moor(isle, g);
-          self.openPanel(isle, g);
-        } });
+        const bs = (isle.berths && isle.berths.length) ? isle.berths : [{ n: 1, yard: false }];
+        bs.forEach(function (b) {
+          const br = self.rateFor(isle, g, b);
+          acts.push({
+            label: '缴缆系泊 · ' + b.n + ' 号泊位' + (b.yard ? '（船坞）' : '') + '（' + br + ' 元/日）',
+            sub: b.yard ? '这里能换船型' : '只能停船、补给',
+            cls: b.yard ? 'main-btn' : '',
+            fn: function () { self.moor(isle, g, b.n); self.openPanel(isle, g); }
+          });
+        });
       } else {
+        if (berth && berth.yard) {
+          rows.push('<p class="pn-line">这个泊位带船坞：详细船体里的<b>船型</b>这一块可以点开改。泊位费比普通位贵 8 元/日。</p>');
+        } else if (isle.berths && isle.berths.length > 1) {
+          rows.push('<p class="pn-line">这个泊位没有船坞。要改船型，解缆后换到带船坞的那一个。</p>');
+        }
         acts.push({ label: '上岸走走', cls: 'main-btn', fn: function () { G.UI.closePanel(); G.IsleView.open(isle, g); } });
         if (this.debt > 0) {
           acts.push({ label: '结清欠款（' + Math.round(this.debt) + ' 元）', fn: function () { self.payDebt(g); self.openPanel(isle, g); } });
@@ -8051,7 +8228,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       });
     },
 
-    moor: function (isle, g) {
+    moor: function (isle, g, berthN) {
       this.active = true;
       this.isleId = isle.id;
       this.name = isle.name;
@@ -8059,11 +8236,15 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.hours = 0;
       this.daysPaid = 0;
       this.debt = 0;
-      this.rate = this.rateFor(isle, g);
+      const bs = isle.berths || [];
+      this.berth = berthN || (bs.length ? bs[0].n : 1);
+      const b = this.berthOf(isle);
+      this.rate = this.rateFor(isle, g, b);
       isle.dockCooldown = 0;
       if (g) {
-        g.log('在' + isle.name + '缴缆系泊，' + this.rate + ' 银元每游戏日。', 'info');
-        G.UI.toast('缆绳系好了。停满一天开始计费，欠费解不开缆。', 'info');
+        g.log('在' + isle.name + (b ? ' ' + b.n + ' 号泊位' : '') + '缴缆系泊，' + this.rate + ' 银元每游戏日。' +
+          (b && b.yard ? '这个泊位带船坞。' : ''), 'info');
+        G.UI.toast('缆绳系好了' + (b && b.yard ? '，这里是船坞泊位，可以改船型。' : '。停满一天开始计费，欠费解不开缆。'), 'info');
       }
       G.Audio.play('click', 0.6);
     },
@@ -12493,6 +12674,33 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         G.Audio.init();
         if (G.Life) G.Life.openCalendar();
       });
+      // 汉堡菜单：把平板、电脑、瞭望、钓鱼、日历收进来，点外面或按 Esc 收起
+      const burger = document.getElementById('btn-burger');
+      const more = document.getElementById('gear-more');
+      const setMore = function (on) {
+        if (!more || !burger) return;
+        more.classList.toggle('hidden', !on);
+        burger.classList.toggle('on', on);
+      };
+      if (burger && more) {
+        burger.addEventListener('click', function () {
+          G.Audio.init();
+          setMore(more.classList.contains('hidden'));
+          G.Audio.play('click');
+        });
+        document.addEventListener('pointerdown', function (e) {
+          if (more.classList.contains('hidden')) return;
+          if (more.contains(e.target) || burger.contains(e.target)) return;
+          setMore(false);
+        });
+        window.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && !more.classList.contains('hidden')) setMore(false);
+        });
+        // 点完一件就收起来，免得挡住画面
+        more.querySelectorAll('.gm-row').forEach(function (b) {
+          b.addEventListener('click', function () { setTimeout(function () { setMore(false); }, 120); });
+        });
+      }
       const btnSet = document.getElementById('btn-settings');
       if (btnSet) btnSet.addEventListener('click', function () {
         G.Audio.init();
@@ -14046,10 +14254,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const box = document.getElementById('sv-refit');
       if (!box) return;
       const s = g.ship;
+      const canRefit = !!(G.Moor && G.Moor.canRefit && G.Moor.canRefit(null, g));
       let hulls = '';
       for (const key in G.Ship.HULLS) {
         const h = G.Ship.HULLS[key];
-        hulls += '<button class="hull-card' + (s.hull === key ? ' on' : '') + '" onclick="G.ShipView.setHull(\'' + key + '\')">' +
+        hulls += '<button class="hull-card' + (s.hull === key ? ' on' : '') + (canRefit ? '' : ' off') +
+          '" onclick="G.ShipView.setHull(\'' + key + '\')">' +
           '<b>' + h.name + (s.hull === key ? ' · 当前' : '') + '</b>' +
           '<small>' + h.desc + '</small>' +
           '<i>航速 ' + h.maxSpeed.toFixed(1) + ' m/s · 煤仓 ' + h.maxFuel + ' kg · 舱容 ×' + h.capFactor.toFixed(2) + '</i></button>';
@@ -14064,7 +14274,9 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       }
       box.innerHTML = '<div class="sv-refit-head"><b>船体改装台</b><button class="x-btn" onclick="G.ShipView.toggleRefit()">×</button></div>' +
         '<div class="sv-note">自由改装不会重置航程。换船型会改变最高航速、煤仓容量与各舱进水上限；已装设备和破洞会保留。</div>' +
-        '<div class="sv-subhead">船型<span>点击切换</span></div>' + hulls +
+        '<div class="sv-subhead">船型<span>' + (canRefit ? '点击切换' : '要船坞泊位') + '</span></div>' +
+        (canRefit ? '' : '<p class="sv-note warn">' +
+          (G.Moor && G.Moor.refitHint ? G.Moor.refitHint() : '换船型要停在带船坞的泊位。') + '</p>') + hulls +
         '<div class="sv-subhead">制作设备<span>消耗物资</span></div>' +
         '<div class="craft-grid">' + craft + '</div>' +
         '<div class="sv-subhead">当前参数<span>实时</span></div>' +
@@ -14218,6 +14430,10 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     setHull: function (key) {
       const g = G.Game.g;
       if (g.ship.hull === key) return;
+      if (!(G.Moor && G.Moor.canRefit && G.Moor.canRefit(null, g))) {
+        G.UI.toast(G.Moor && G.Moor.refitHint ? G.Moor.refitHint() : '换船型要停在带船坞的泊位。', 'warn');
+        return;
+      }
       if (!G.Ship.applyHull(g.ship, key, g)) return;
       g.dirty = true;
       this.render();
