@@ -8348,6 +8348,8 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           put('cargoS', 'workbench', 6, 4);
         }
       }
+      this._g = g;
+      this.tidyAll();
     },
 
     ensure: function (id) {
@@ -8394,16 +8396,96 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       return null;
     },
 
-    /** 门口两格不许堵（否则人进不来） */
-    isDoorway: function (x, y, w, h) {
-      const dy = GRID.h - 1;
-      for (let cy = y; cy < y + h; cy++) {
-        if (cy !== dy) continue;
-        for (let cx = x; cx < x + w; cx++) {
-          if (cx === 3 || cx === 4) return true;
+    /** 这间屋子的门开在哪面墙：跟船内场景用同一套算法，算不出来按船尾侧 */
+    doorSideOf: function (secId) {
+      const cache = (this._sides = this._sides || {});
+      if (cache[secId]) return cache[secId];
+      const g = (G.Game && G.Game.g) || this._g;
+      const secs = (g && g.ship && g.ship.sections) || [];
+      for (let i = 0; i < secs.length; i++) {
+        if (secs[i].id === secId && G.Interior) {
+          const side = G.Interior.doorOf(secs[i]).side;
+          cache[secId] = side;
+          return side;
         }
       }
+      return 'bottom';
+    },
+
+    /** 门口禁放格：贴门那条 + 往里一格 + 沿墙两侧各一格，拼成一个 L 形通道 */
+    doorZoneCells: function (secId) {
+      const side = this.doorSideOf(secId);
+      // 门口往里留两整排空当：这一片一律不放有体积的家具，人要能进出、能并排走
+      const map = {
+        bottom: [[2, 4], [3, 4], [4, 4], [5, 4], [2, 3], [3, 3], [4, 3], [5, 3]],
+        top: [[2, 0], [3, 0], [4, 0], [5, 0], [2, 1], [3, 1], [4, 1], [5, 1]],
+        left: [[0, 1], [0, 2], [0, 3], [1, 1], [1, 2], [1, 3]],
+        right: [[7, 1], [7, 2], [7, 3], [6, 1], [6, 2], [6, 3]]
+      };
+      return map[side] || map.bottom;
+    },
+
+    /** 家具占地有没有压到门口通道 */
+    isDoorway: function (x, y, w, h, secId) {
+      const zone = this.doorZoneCells(secId || 'bow');
+      for (let i = 0; i < zone.length; i++) {
+        const zx = zone[i][0], zy = zone[i][1];
+        if (zx >= x && zx < x + w && zy >= y && zy < y + h) return true;
+      }
       return false;
+    },
+
+    /** 出厂 / 读档时把堵在门口的家具挪到最近的空格（门口一律清空） */
+    tidy: function (secId) {
+      const r = this.ensure(secId);
+      const self = this;
+      const zone = this.doorZoneCells(secId);
+      const inZone = {};
+      zone.forEach(function (c) { inZone[c[0] + ',' + c[1]] = true; });
+      const skip = function (p) { return p; };
+      const freeAt = function (def, x, y, me) {
+        if (x < 0 || y < 0 || x + def.w > GRID.w || y + def.h > GRID.h) return false;
+        for (let cy = y; cy < y + def.h; cy++) {
+          for (let cx = x; cx < x + def.w; cx++) {
+            if (inZone[cx + ',' + cy]) return false;
+            for (let i = 0; i < r.placed.length; i++) {
+              const q = r.placed[i];
+              if (q === me) continue;
+              const dq = CATALOG[q.id];
+              if (!dq) continue;
+              if (cx >= q.x && cx < q.x + dq.w && cy >= q.y && cy < q.y + dq.h) return false;
+            }
+          }
+        }
+        return true;
+      };
+      r.placed.forEach(function (p) {
+        const def = CATALOG[p.id];
+        if (!def) return;
+        if (def.walk) return;     // 地毯可以铺到门口，它不挡人
+        let hit = false;
+        for (let cy = p.y; cy < p.y + def.h && !hit; cy++) {
+          for (let cx = p.x; cx < p.x + def.w && !hit; cx++) {
+            if (inZone[cx + ',' + cy]) hit = true;
+          }
+        }
+        if (!hit) return;
+        let best = null, bestD = 1e9;
+        for (let y = 0; y < GRID.h; y++) {
+          for (let x = 0; x < GRID.w; x++) {
+            if (!freeAt(def, x, y, p)) continue;
+            const d = Math.abs(x - p.x) + Math.abs(y - p.y);
+            if (d < bestD) { bestD = d; best = { x: x, y: y }; }
+          }
+        }
+        if (best) { p.x = best.x; p.y = best.y; }
+      });
+      void self; void skip;
+    },
+
+    tidyAll: function () {
+      const self = this;
+      Object.keys(this.rooms).forEach(function (id) { self.tidy(id); });
     },
 
     /** 放下：roomId 由舱段 id 决定，x/y 为格子坐标（左上角） */
@@ -8421,8 +8503,8 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         if (!opts.silent) G.UI.toast('这个位置放不下，换个格子。', 'warn');
         return false;
       }
-      if (this.isDoorway(x, y, def.w, def.h) && !opts.free) {
-        if (!opts.silent) G.UI.toast('门口那两格得留空，不然进不来。', 'warn');
+      if (this.isDoorway(x, y, def.w, def.h, secId) && !opts.free && !def.walk) {
+        if (!opts.silent) G.UI.toast('门口要留两格通道，往舱里挪一挪再放。', 'warn');
         return false;
       }
       const grid = this.occ(secId);
@@ -8687,8 +8769,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const cy = Math.floor((py - rect.y) / ch);
       if (cx < 0 || cy < 0 || cx >= GRID.w || cy >= GRID.h) return false;
       const p = this.at(secId, cx, cy);
-      if (p && CATALOG[p.id] && CATALOG[p.id].walk) return false;
-      return !!p;
+      if (!p) return false;
+      const def = CATALOG[p.id];
+      if (def && def.walk) return false;
+      // 堵在门口的东西不许挡路，人总得走得过门
+      if (def && this.isDoorway(p.x, p.y, def.w, def.h, secId)) return false;
+      return true;
     },
 
     // ——— 绘制 ———
@@ -9168,6 +9254,8 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           self.rooms[id].placed.push({ id: a[0], x: a[1], y: a[2] });
         });
       });
+      // 老存档里可能还压着门口（门朝向也换过），读进来统一挪开
+      this.tidyAll();
     }
   });
 
@@ -14205,6 +14293,16 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           if (b) self.setDeck(b.getAttribute('data-deck'), true);
         });
       }
+      // 点画面里的梯子也能上下（手机端更好按），跟站过去按 E 一个效果
+      this.canvas.addEventListener('pointerdown', function (e) {
+        if (!self.openFlag) return;
+        const r = self.canvas.getBoundingClientRect();
+        const wx = (e.clientX - r.left - self.ox) / (self.scale || 1);
+        const wy = (e.clientY - r.top - self.oy) / (self.scale || 1);
+        const h = self.hatch(self.deck);
+        if (Math.abs(wx - h.x) > 38 || Math.abs(wy - h.y) > 38) return;
+        self.ladderAct();
+      });
       const act = document.getElementById('int-action');
       if (act) act.addEventListener('click', function () { self.action(); });
       const out = document.getElementById('btn-int-close');
@@ -14562,14 +14660,6 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         this.vx *= 0.2;
         this.vy *= 0.2;
       }
-      // 梯子是实的：不能从贴图上穿过去，贴着它按 E 才能上下
-      const lad = this.hatch(this.deck);
-      if (Math.abs(this.px - lad.x) < 28 && Math.abs(this.py - lad.y) < 28) {
-        this.px = oldX;
-        this.py = oldY;
-        this.vx *= 0.25;
-        this.vy *= 0.25;
-      }
       // 船壳是椭圆：把玩家夹在里面
       const nx = (this.px - PAD.cx) / PAD.x;
       const ny = (this.py - PAD.cy) / PAD.y;
@@ -14815,6 +14905,29 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         }
       });
       this.actCd = 0.3;
+    },
+
+    /** 爬梯子：上甲板/舱底只通往主甲板，主甲板上下两头都行（两件事就弹选择框） */
+    ladderAct: function () {
+      if (!this.openFlag || this.actCd > 0) return;
+      const self = this;
+      const dests = this.deck === 'main' ? ['upper', 'hold'] : ['main'];
+      if (dests.length === 1) {
+        this.setDeck(dests[0], true);
+        this.actCd = 0.4;
+        return;
+      }
+      G.UI.pick({
+        kick: 'LADDER · 升降口',
+        title: '梯子',
+        note: '这架梯子往上往下都通，选一头：'
+      }, dests.map(function (id) {
+        return {
+          label: '爬梯子到' + self.deckNameOf(id),
+          sub: '当前：' + self.deckName(),
+          fn: function () { self.setDeck(id, true); self.actCd = 0.4; }
+        };
+      }));
     },
 
     action: function () {
