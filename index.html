@@ -510,6 +510,10 @@ body.cabin-open .warnbar { left: 25%; max-width: 44%; }
   #toasts { top: 70px; bottom: auto; width: 190px; }
 }
 
+/* 车钟读数：倒车/后退用红字 */
+.bar span.val.warn { color: #e8846f; }
+.bar i#bar-tele { background: linear-gradient(90deg, rgba(122,196,180,0.75), #e8c07a); }
+
 </style>
   <style>
 /* 无尽的开船 — 船舱、事件与标题画面 */
@@ -2442,6 +2446,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         <div class="bar-row"><label>船体</label><div class="bar"><i id="bar-hull"></i></div><span class="val" id="val-hull">100%</span></div>
         <div class="bar-row"><label>燃煤</label><div class="bar"><i id="bar-fuel"></i></div><span class="val" id="val-fuel">100%</span></div>
         <div class="bar-row"><label>炉温</label><div class="bar"><i id="bar-temp"></i></div><span class="val" id="val-temp">36°</span></div>
+        <div class="bar-row"><label>车钟</label><div class="bar"><i id="bar-tele"></i></div><span class="val" id="val-tele">0%</span></div>
       </div>
 
       <div class="gauges">
@@ -2499,6 +2504,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         <button class="gear-btn gm-row" id="btn-lookout" title="瞭望（R，需在上甲板）">望<span>瞭望</span></button>
         <button class="gear-btn gm-row" id="btn-fish" title="钓鱼（G，船要停住）">钓<span>钓鱼</span></button>
         <button class="gear-btn gm-row" id="btn-cal" title="航海日历（C）">📅<span>航海日历</span><i class="gm-day" id="top-day">1</i></button>
+        <button class="gear-btn gm-row" id="btn-unstick" title="脱离卡死：拖到最近的 10 m 深水（冷却 120 秒）">救<span>卡死救援</span><i class="gm-day" id="gm-unstick-cd"></i></button>
       </div>
       <div class="gear-bar" id="gear-bar">
         <button class="gear-btn" id="btn-anchor" title="抛锚 / 起锚（K）">锚<span id="gear-anchor-text">抛锚</span></button>
@@ -2607,6 +2613,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           <span>船长名</span>
           <input id="setup-player" maxlength="12" autocomplete="off" placeholder="你的名字">
         </label>
+        <div class="setup-crew-head"><b>从哪儿开始</b><span>开局先在岸上，走到码头认自己的船</span></div>
+        <div class="set-chips" id="setup-place">
+          <button class="pn-mini" data-place="city">城市</button>
+          <button class="pn-mini" data-place="district">街区</button>
+          <button class="pn-mini" data-place="random">随机</button>
+        </div>
         <div class="setup-crew-head"><b>八名船员</b><span>职务固定，名字由你决定</span></div>
         <div class="setup-crew" id="setup-crew"></div>
         <div class="setup-note">Cookie 设置为 10 年有效；部分浏览器会把上限截到约 400 天。游戏内另有本地镜像，换浏览器请用 JSON 存档。</div>
@@ -5954,17 +5966,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
                 ctx.fill();
               }
             });
-            // 港区：深水港池、石砌岸壁、集装箱堆场与龙门吊
-            if (o.harbor) {
-              const hb = o.harbor;
-              const bs2 = Math.max(0.7, Math.min(2.6, this.zoom * 3.4));
-              // 整块港区按岛的纵向压缩比画，和岛体、箱子才对得上
+            // 港区：每座大岛 1–2 个港口，主港完整、次港精简，每个港口四个泊位
+            const portList = o.ports || (o.harbor ? [o.harbor] : []);
+            for (let pi = 0; pi < portList.length; pi++) {
+              const hb = portList[pi];
+              const mainPort = hb.main !== false;
+              const bs2 = Math.max(0.7, Math.min(2.6, this.zoom * 3.4)) * (mainPort ? 1 : 0.8);
               ctx.save();
               ctx.translate(x, y);
               ctx.scale(1, 0.88);
               // 港池：贴着岸壁的一条深水带
               ctx.strokeStyle = 'rgba(19,62,84,0.55)';
-              ctx.lineWidth = 30 * this.zoom + 6;
+              ctx.lineWidth = (30 * this.zoom + 6) * (mainPort ? 1 : 0.7);
               ctx.beginPath();
               ctx.arc(0, 0, r + 14, hb.a - hb.half, hb.a + hb.half);
               ctx.stroke();
@@ -6002,7 +6015,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
               ctx.restore();
               // 岸壁与系缆桩
               ctx.strokeStyle = '#87847a';
-              ctx.lineWidth = Math.max(3, Math.min(16, 8 * this.zoom + 2));
+              ctx.lineWidth = Math.max(3, Math.min(16, 8 * this.zoom + 2)) * (mainPort ? 1 : 0.8);
               ctx.beginPath();
               ctx.arc(0, 0, r, hb.a - hb.half, hb.a + hb.half);
               ctx.stroke();
@@ -6021,10 +6034,11 @@ body.island-open #hud > *:not(#toasts) { display: none; }
               }
               // 泊位：岸壁上的号码牌与系缆桩；带船坞的那一个多画一块船台
               (o.berths || []).forEach(function (bt) {
+                if (bt.port !== undefined && bt.port !== pi) return;
                 const c0 = Math.cos(bt.a), s0 = Math.sin(bt.a);
                 // 系缆桩：贴岸壁一对
                 ctx.fillStyle = 'rgba(38,34,30,0.92)';
-                [-0.028, 0.028].forEach(function (off) {
+                [-0.026, 0.026].forEach(function (off) {
                   ctx.beginPath();
                   ctx.arc(Math.cos(bt.a + off) * (r + 5), Math.sin(bt.a + off) * (r + 5) * 0.88,
                     Math.max(1, 2 * bs2), 0, U.PI2);
@@ -6032,7 +6046,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
                 });
                 // 号码牌：贴在岸壁上的一小块亮牌
                 const lx = c0 * (r * 0.975), ly = s0 * (r * 0.975) * 0.88;
-                const lw = Math.max(7, 10 * bs2), lh = Math.max(5, 7 * bs2);
+                const lw = Math.max(6, 8 * bs2), lh = Math.max(4, 6 * bs2);
                 ctx.save();
                 ctx.translate(lx, ly);
                 ctx.fillStyle = bt.yard ? 'rgba(232,192,122,0.92)' : 'rgba(206,200,182,0.8)';
@@ -6041,7 +6055,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
                 ctx.lineWidth = 0.8;
                 ctx.strokeRect(-lw / 2, -lh / 2, lw, lh);
                 ctx.restore();
-                // 船坞：一条凹进堆场的矩形船台 + 吊臂
+                // 船坞：一条凹进堆场的矩形船台
                 if (bt.yard) {
                   ctx.save();
                   ctx.translate(c0 * r * 0.935, s0 * r * 0.935 * 0.88);
@@ -6054,7 +6068,6 @@ body.island-open #hud > *:not(#toasts) { display: none; }
                   ctx.strokeStyle = 'rgba(232,192,122,0.55)';
                   ctx.lineWidth = Math.max(0.8, 1.1 * bs2);
                   ctx.strokeRect(-gw / 2, -gh / 2, gw, gh);
-                  // 船台滑轨
                   ctx.beginPath();
                   ctx.moveTo(-gw / 2, 0); ctx.lineTo(gw / 2, 0);
                   ctx.stroke();
@@ -6084,7 +6097,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
               });
               // 集装箱：贴岸两排
               const cols = ['#a8503a', '#3d6478', '#7f7c48', '#8d5a32', '#476851', '#9d6a3a'];
-              hb.boxes.forEach(function (bx) {
+              (hb.boxes || []).forEach(function (bx) {
                 const px = Math.cos(bx.a) * r * bx.d;
                 const py = Math.sin(bx.a) * r * bx.d;
                 const w = (4 + bx.w * 4.4) * bs2;
@@ -6131,34 +6144,42 @@ body.island-open #hud > *:not(#toasts) { display: none; }
               }
             }
           }
-          // 码头
-          const da = o.dockA;
-          const dx = x + Math.cos(da) * r * 0.92;
-          const dy = y + Math.sin(da) * r * 0.9;
-          ctx.save();
-          ctx.translate(dx, dy);
-          ctx.rotate(da);
-          const pl = o.kind === 'big' ? Math.min(r * 0.16, 96) : Math.min(r * 0.2, 54);
-          const pw = o.kind === 'big' ? Math.max(5, Math.min(14, 8 * this.zoom + 3)) : 5;
-          ctx.fillStyle = '#6b4a2c';
-          ctx.fillRect(0, -pw / 2, pl, pw);
-          ctx.fillStyle = 'rgba(142,106,68,0.9)';
-          ctx.fillRect(0, -pw / 2, pl, Math.max(1, pw * 0.34));
-          ctx.strokeStyle = 'rgba(36,22,12,0.75)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(0, -pw / 2, pl, pw);
-          // 桩
-          ctx.strokeStyle = 'rgba(40,26,14,0.6)';
-          for (let pz = 6; pz < pl; pz += Math.max(6, pw * 1.1)) {
-            ctx.beginPath();
-            ctx.moveTo(pz, -pw / 2);
-            ctx.lineTo(pz, pw / 2);
-            ctx.stroke();
+          // 码头：每个港口一条栈桥，主港长、次港短
+          const pierPorts = o.ports || (o.harbor ? [o.harbor] : []);
+          for (let qi = 0; qi < pierPorts.length; qi++) {
+            const hbP = pierPorts[qi];
+            const mainP = hbP.main !== false;
+            const da = hbP.a;
+            const dx = x + Math.cos(da) * r * 0.92;
+            const dy = y + Math.sin(da) * r * 0.9;
+            ctx.save();
+            ctx.translate(dx, dy);
+            ctx.rotate(da);
+            const pl = o.kind === 'big'
+              ? Math.min(r * (mainP ? 0.16 : 0.1), mainP ? 96 : 54)
+              : Math.min(r * 0.2, 54);
+            const pw = o.kind === 'big' ? Math.max(5, Math.min(14, 8 * this.zoom + 3)) : 5;
+            ctx.fillStyle = '#6b4a2c';
+            ctx.fillRect(0, -pw / 2, pl, pw);
+            ctx.fillStyle = 'rgba(142,106,68,0.9)';
+            ctx.fillRect(0, -pw / 2, pl, Math.max(1, pw * 0.34));
+            ctx.strokeStyle = 'rgba(36,22,12,0.75)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(0, -pw / 2, pl, pw);
+            // 桩
+            ctx.strokeStyle = 'rgba(40,26,14,0.6)';
+            for (let pz = 6; pz < pl; pz += Math.max(6, pw * 1.1)) {
+              ctx.beginPath();
+              ctx.moveTo(pz, -pw / 2);
+              ctx.lineTo(pz, pw / 2);
+              ctx.stroke();
+            }
+            // T 形头
+            ctx.fillStyle = '#6b4a2c';
+            ctx.fillRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
+            ctx.strokeRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
+            ctx.restore();
           }
-          // T 形头
-          ctx.fillStyle = '#6b4a2c';
-          ctx.fillRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
-          ctx.strokeRect(pl - pw, -pw * 1.5, pw * 1.4, pw * 3);
           ctx.restore();
         }
 
@@ -6993,6 +7014,11 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         '<div class="set-row"><label>甲板</label><input type="range" min="0" max="120" value="' + pct(st.revDeck) + '" data-set="revDeck"><b>' + pct(st.revDeck) + '%</b></div>' +
         '<div class="set-row"><label>海上</label><input type="range" min="0" max="120" value="' + pct(st.revSea) + '" data-set="revSea"><b>' + pct(st.revSea) + '%</b></div>';
       html += '<p class="pn-note">混响越高，音乐越像在铁壳里回荡；海上调低一点，听起来更干、更像外放。</p>';
+      const cdLeft = (G.Game && G.Game.unstickLeft) ? Math.ceil(G.Game.unstickLeft()) : 0;
+      html += '<div class="pn-sub">卡死救援</div><div class="set-chips">' +
+        '<button class="pn-mini" data-act="unstick"' + (cdLeft > 0 ? ' disabled' : '') + '>' +
+        (cdLeft > 0 ? '脱离卡死（还需 ' + cdLeft + ' 秒）' : '脱离卡死 · 拖到 10 m 深水') + '</button></div>' +
+        '<p class="pn-note">船卡进陆地、搁浅动不了时用这个：把船直接传送到最近一处水深 10 m 以上的水面，速度清零、起锚、解除搁浅。用一次要等 120 秒。</p>';
       html += '<div class="pn-sub">存档</div><div class="set-chips">' +
         '<button class="pn-mini main" data-act="save-dialog">存档…</button>' +
         '<button class="pn-mini" data-act="save-local">存入浏览器</button>' +
@@ -7020,6 +7046,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
               if (act === 'save-download') { if (G.Game.saveDownload()) G.UI.toast('JSON 存档已开始下载。', 'good'); return; }
               if (act === 'save-import') { G.UI.closePanel(); G.UI.openImport(); return; }
               if (act === 'full') { G.UI.toggleFullscreen(); return; }
+              if (act === 'unstick') {
+                G.Game.unstick(G.Game.g);
+                G.UI.closePanel();
+                setTimeout(function () { self.open(); }, 80);   // 重开面板刷冷却倒计时
+                return;
+              }
             });
           });
           root.querySelectorAll('[data-set]').forEach(function (el) {
@@ -7253,6 +7285,131 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       return o.r * k * sq;
     },
 
+    /** 港口：每座大岛 1–2 个（小沙洲没有），每个港口四个泊位；船坞只在主港 */
+    makePorts: function (o) {
+      const rng = U.mulberry32((o.seed ^ 0x5f356495) >>> 0);
+      const city = (o.town || 'city') === 'city';
+      const nPorts = rng() < 0.55 ? 2 : 1;
+      const DIRS = ['东', '东南', '南', '西南', '西', '西北', '北', '东北'];
+      const ports = [];
+      const BER = 4;                                    // 每个港口四个泊位
+      for (let pi = 0; pi < nPorts; pi++) {
+        const main = pi === 0;
+        let a;
+        if (main) a = o.dockA;
+        else {
+          // 分居岛的两侧：和主港基本相对，落在另一个海湾里
+          const side = rng() < 0.5 ? 1 : -1;
+          a = o.dockA + side * (2.05 + rng() * 0.5);
+        }
+        // 主港宽、次港窄；次港只是个小码头
+        const half = main ? ((city ? 0.44 : 0.4) + rng() * 0.1) : (0.26 + rng() * 0.06);
+        const yardIdx = Math.floor(rng() * BER);         // 每个港口各有一个船坞泊位
+        const berths = [];
+        for (let b = 0; b < BER; b++) {
+          const off = (b / (BER - 1) - 0.5) * half * 0.84;
+          berths.push({
+            n: b + 1, port: pi, a: a + off,
+            yard: b === yardIdx,
+            crane: b % 2 === 0
+          });
+        }
+        const ai = Math.round((((a % U.PI2) + U.PI2) % U.PI2) / (Math.PI / 4)) % 8;
+        ports.push({
+          a: a, half: half, main: main, label: DIRS[ai] + '港',
+          quay: o.r + 30,
+          basin: o.r + (main ? 560 : 380),
+          depth: 12 + rng() * 7,
+          berths: berths,
+          cranes: main ? (city ? 4 : 2) : 2,
+          boxes: (function () {
+            const out = [];
+            const bn = main ? (city ? 110 : 46) : (city ? 26 : 14);
+            for (let i = 0; i < bn; i++) {
+              const front = rng() < 0.66;
+              out.push({
+                a: a + (rng() - 0.5) * (half * 1.4),
+                d: front ? 0.945 + rng() * 0.042 : 0.872 + rng() * 0.062,
+                w: 0.6 + rng() * 0.9,
+                h: rng(),
+                c: rng()
+              });
+            }
+            return out;
+          })(),
+          sheds: (function () {
+            const out = [];
+            const sn = main ? (city ? 5 : 3) : 1;
+            for (let i = 0; i < sn; i++) {
+              out.push({
+                a: a + (rng() - 0.5) * half * 1.3,
+                d: 0.848 + rng() * 0.05,
+                w: 0.7 + rng() * 0.9,
+                h: 0.4 + rng() * 0.6
+              });
+            }
+            return out;
+          })()
+        });
+      }
+      return this.attachPorts(o, ports);
+    },
+
+    /** 把 ports 挂到岛上，并算出「被港口切掉」的岸线（land） */
+    attachPorts: function (o, ports) {
+      o.ports = ports;
+      o.berths = [];
+      for (let i = 0; i < ports.length; i++) {
+        for (let j = 0; j < ports[i].berths.length; j++) {
+          const bt = ports[i].berths[j];
+          bt.idx = o.berths.length;
+          bt.portLabel = ports[i].label;
+          bt.label = ports[i].label + ' ' + bt.n + ' 号';
+          o.berths.push(bt);
+        }
+      }
+      o.harbor = ports[0] || null;
+      o.yardBerth = 0;
+      for (let i = 0; i < o.berths.length; i++) if (o.berths[i].yard) { o.yardBerth = i + 1; break; }
+      // 岸线：港口扇区里被岸壁切成半径 r 的圆弧，画出来的陆地与碰撞一致
+      if (o.pts && o.pts.length) {
+        const ky = 0.9;
+        o.land = o.pts.map(function (pt) {
+          const c = Math.cos(pt.a), sn2 = Math.sin(pt.a);
+          const sq = Math.sqrt(c * c + ky * ky * sn2 * sn2);
+          let lim = 1;
+          for (let i = 0; i < ports.length; i++) {
+            const pp = ports[i];
+            let diff = pt.a - pp.a;
+            diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            const ad = Math.abs(diff);
+            const inner = pp.half * 0.98, feather = 0.07;
+            if (ad < inner + feather) {
+              // 越靠港池中心切得越深，边缘平滑过渡，不留折角
+              const t = ad <= inner ? 1 : 1 - (ad - inner) / feather;
+              const cut = 0.985 / sq;                    // 目标半径 = r * 0.985
+              lim = Math.min(lim, 1 - t * (1 - Math.min(1, cut / Math.max(0.35, pt.k))));
+            }
+          }
+          return { a: pt.a, k: Math.max(0.3, pt.k * lim) };
+        });
+      }
+      return o;
+    },
+
+    /** 这个方向上的岸线（港口扇区里是石砌岸壁 r*0.985，其余是自然岸线） */
+    shoreAt: function (o, ang) {
+      const R = this.radiusAt(o, ang);
+      const ports = o.ports || (o.harbor ? [o.harbor] : []);
+      for (let i = 0; i < ports.length; i++) {
+        const pp = ports[i];
+        let diff = ang - pp.a;
+        diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        if (Math.abs(diff) < pp.half * 0.98) return Math.min(R, o.r * 0.985);
+      }
+      return R;
+    },
+
     make: function (kind, x, y, opts) {
       opts = opts || {};
       const seed = opts.seed !== undefined ? opts.seed : Math.floor(Math.random() * 1e9);
@@ -7264,7 +7421,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       let town = null;
       if (kind === 'big') {
         const roll = rng();
-        town = roll < 0.62 ? 'district' : 'city';
+        town = opts.town || (roll < 0.62 ? 'district' : 'city');
         const T = TOWNS[town];
         r = T.r[0] + rng() * (T.r[1] - T.r[0]);
         pool = T.names;
@@ -7321,13 +7478,20 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           });
         }
         obj.huts = [];
+        // 港口先定下来：住宅不要盖在任何一个港区的堆场上
+        this.makePorts(obj);
         // 住宅按“街区”成片生成：一片就是几条街围出来的一小格，密而不匀
         const blocks = town === 'city' ? 120 : 46;
         for (let b = 0; b < blocks; b++) {
           const ba = obj.hutA + rng() * U.PI2;
           const bd = town === 'city' ? 0.16 + Math.pow(rng(), 0.75) * 0.7 : 0.2 + rng() * 0.62;
-          let diff = ((ba - obj.dockA + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          if (Math.abs(diff) < 0.5 && bd > 0.55) continue;   // 港区不盖房
+          let onPort = false;
+          for (let pi2 = 0; pi2 < obj.ports.length; pi2++) {
+            const pa = obj.ports[pi2].a, ph = obj.ports[pi2].half;
+            let pd = ((ba - pa + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            if (Math.abs(pd) < ph + 0.08 && bd > 0.5) { onPort = true; break; }
+          }
+          if (onPort) continue;   // 港区不盖房
           const rows = 3 + Math.floor(rng() * 4);
           const cols = 3 + Math.floor(rng() * 4);
           // 越靠岛心，街距按半径换算的角度越小
@@ -7348,58 +7512,6 @@ body.island-open #hud > *:not(#toasts) { display: none; }
             }
           }
         }
-        // 泊位：城市与街区各 1–2 个，其中一个带船坞（换船型只能在船坞泊位、且已系泊）
-        const bCount = town === 'city' ? (rng() < 0.58 ? 2 : 1) : (rng() < 0.45 ? 2 : 1);
-        const yardIdx = bCount > 1 ? (rng() < 0.5 ? 0 : 1) : 0;
-        obj.berths = [];
-        for (let bi = 0; bi < bCount; bi++) {
-          obj.berths.push({
-            n: bi + 1,
-            a: obj.dockA + (bi === 0 ? -0.15 : 0.16),
-            yard: bi === yardIdx,
-            crane: bi === 0
-          });
-        }
-        obj.yardBerth = yardIdx + 1;
-        // 港区：一段圆弧岸线，泊位区挖到深水，岸上堆集装箱
-        obj.harbor = {
-          a: obj.dockA,
-          half: 0.46,
-          quay: r + 30,
-          basin: r + 560,
-          depth: 12 + rng() * 7,
-          boxes: (function () {
-            const out = [];
-            const bn = town === 'city' ? 168 : 64;
-            for (let i = 0; i < bn; i++) {
-              // 三分之二的箱子排在贴岸的前排，近看才不是一片空地
-              const front = rng() < 0.66;
-              out.push({
-                a: obj.dockA + (rng() - 0.5) * 0.7,
-                d: front ? 0.945 + rng() * 0.042 : 0.872 + rng() * 0.062,
-                w: 0.6 + rng() * 0.9,
-                h: rng(),
-                c: rng()
-              });
-            }
-            return out;
-          })(),
-          cranes: town === 'city' ? 6 : 3,
-          // 堆场内侧的货棚与仓库：一色铁皮顶，把码头后面撑起来
-          sheds: (function () {
-            const out = [];
-            const sn = town === 'city' ? 7 : 4;
-            for (let i = 0; i < sn; i++) {
-              out.push({
-                a: obj.dockA + (rng() - 0.5) * 0.62,
-                d: 0.848 + rng() * 0.05,
-                w: 0.7 + rng() * 0.9,
-                h: 0.4 + rng() * 0.6
-              });
-            }
-            return out;
-          })()
-        };
       } else if (kind === 'small') {
         const pn = 2 + Math.floor(rng() * 3);
         for (let i = 0; i < pn; i++) {
@@ -7414,7 +7526,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       return obj;
     },
 
-    spawn: function (kind, g, minD, maxD) {
+    spawn: function (kind, g, minD, maxD, town) {
       const s = g.ship;
       minD = minD || (kind === 'big' ? 2600 : 520);
       maxD = maxD || (kind === 'big' ? 4200 : 1050);
@@ -7426,12 +7538,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         const cand0 = null;
         const x0 = s.pos.x + Math.cos(a) * d;
         const y0 = s.pos.y + Math.sin(a) * d;
-        const probe = this.make(kind, x0, y0, { dockA: a + Math.PI });
+        const probe = this.make(kind, x0, y0, { dockA: a + Math.PI, town: town });
         // 岛太大时把落点往外推，保证船不会正好生成在岸上
         if (d < probe.r + 620) d = probe.r + 620 + U.rand(0, 700);
         const x = s.pos.x + Math.cos(a) * d;
         const y = s.pos.y + Math.sin(a) * d;
-        const cand = this.make(kind, x, y, { dockA: a + Math.PI });
+        const cand = this.make(kind, x, y, { dockA: a + Math.PI, town: town });
         let ok = U.dist(x, y, s.pos.x, s.pos.y) > cand.r + 320;
         if (ok) {
           for (let i = 0; i < this.list.length; i++) {
@@ -7490,7 +7602,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         const o = this.list[i];
         if (o.kind === 'big' && o.dockCooldown > 0) continue;
         const ang = Math.atan2(s.pos.y - o.y, s.pos.x - o.x);
-        const d = U.dist(s.pos.x, s.pos.y, o.x, o.y) - this.radiusAt(o, ang);
+        const d = U.dist(s.pos.x, s.pos.y, o.x, o.y) - this.shoreAt(o, ang);
         if (d < extra && d < hitD) { hitD = d; hit = o; }
       }
       return hit;
@@ -7540,20 +7652,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         const d = U.dist(s.pos.x, s.pos.y, o.x, o.y);
         if (d > o.r * 1.9 + 40) continue;
         const ang = Math.atan2(s.pos.y - o.y, s.pos.x - o.x);
-        // 港区是挖过泥的深水，可以一直贴到岸壁，不会擦浅滩
-        let edge = this.radiusAt(o, ang) + 14;
-        if (o.harbor) {
-          let diff = ang - o.harbor.a;
-          diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          if (Math.abs(diff) < o.harbor.half + 0.1 && d < o.harbor.basin) {
-            edge = this.radiusAt({ r: o.r, pts: null }, ang) + 6;
-          }
-        }
+        // 港区是挖过泥的深水，可以一直贴到岸壁，不会擦浅滩。
+        // 注意：碰撞边界和推出目标必须用同一个半径，否则会被推进"禁区"里反复擦碰
+        // 岸线只有一个口径：shoreAt（港区扇区里是石砌岸壁 r*0.985，其余是自然岸线）
+        const edge = this.shoreAt(o, ang) + 12;
         if (d < edge) {
           const dmg = o.kind === 'rig' ? 10 + s.speed * 6 : (o.kind === 'big' ? 9 + s.speed * 5 : 7 + s.speed * 4);
           G.Ship.hit(s, dmg, ang, g, o.kind === 'rig' ? '撞上石油井' : '擦上浅滩');
           s.speed *= 0.28;
-          pushOut(s, o.x, o.y, this.radiusAt(o, ang) + 18);
+          // 推出目标必须在水里：取「碰撞边界」与「这条射线上的实际岸线」中更外的那个
+          const out = Math.max(edge + 8, this.shoreAt(o, ang) + 20);
+          pushOut(s, o.x, o.y, out);
+          if (G.Ground && G.Ground.shoreGuard) G.Ground.shoreGuard(g);
           return o;
         }
       }
@@ -7584,6 +7694,10 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         o.palms = o.palms || [];
         o.offers = o.offers || [];
         o.looted = o.looted || {};
+        if (!o.ports || !o.ports.length) {
+          if (o.kind === 'big') this.makePorts(o);
+          else { o.ports = []; o.berths = o.berths || []; }
+        }
         this.list.push(o);
         const n = parseInt(String(o.id).replace('isle', ''), 10);
         if (n > maxId) maxId = n;
@@ -8158,12 +8272,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     },
 
     refitHint: function () {
-      if (!this.active) return '换船型要先把船停进城市或街区的船坞泊位：靠上港区后选「系泊」，1–2 个泊位里带船坞的那个才能动船型。';
+      if (!this.active) return '换船型要先把船停进城市或街区的船坞泊位：靠上港区后选「系泊」，港口里带船坞的那一个泊位才能动船型。';
       const i = G.Isles && G.Isles.get(this.isleId);
       if (!i || !i.berths) return '这里没有船坞，换不了船型。';
       const b = this.berthOf(i);
-      if (b && b.yard) return '已系泊在' + i.name + '的 ' + b.n + ' 号船坞泊位。';
-      return '你现在挂在' + i.name + '的 ' + (b ? b.n : 1) + ' 号泊位，这里没有船坞——换到带船坞的那个泊位再改船型。';
+      if (b && b.yard) return '已系泊在' + i.name + '的 ' + (b.label || (b.n + ' 号')) + '船坞泊位。';
+      return '你现在挂在' + i.name + '的 ' + (b ? (b.label || (b.n + ' 号')) : '1 号') + '泊位，这里没有船坞——换到带船坞的那个泊位再改船型。';
     },
 
     /** 面板：靠泊选择、结清欠款、解缆 */
@@ -8178,7 +8292,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       rows.push('<span data-moor="1" style="display:none"></span>');
       rows.push('<div class="pn-grid">' +
         '<div><span>泊位</span><b>' + isle.name + ' · ' + label +
-          (berth ? ' · ' + berth.n + ' 号' + (berth.yard ? '（船坞）' : '') : '') + '</b></div>' +
+          (berth ? ' · ' + (berth.label || (berth.n + ' 号')) + (berth.yard ? '（船坞）' : '') : '') + '</b></div>' +
         '<div><span>计费</span><b>' + rate + ' 银元 / 游戏日</b></div>' +
         '<div><span>口袋</span><b>' + Math.round(G.Econ.money) + ' 银元</b></div>' +
         '<div><span>状态</span><b>' + (moored ? '已系泊' : '临时靠泊 · 不计费') + '</b></div>' +
@@ -8196,13 +8310,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (!moored) {
         acts.push({ label: '登岛（临时靠泊，不计费）', fn: function () { G.UI.closePanel(); G.IsleView.open(isle, g); } });
         const bs = (isle.berths && isle.berths.length) ? isle.berths : [{ n: 1, yard: false }];
+        const ports = (isle.ports && isle.ports.length) ? isle.ports : null;
+        if (ports && ports.length > 1) {
+          rows.push('<p class="pn-note">' + isle.name + '有两处港口，各自四个泊位，每个港口各有一个船坞泊位。左上角会写清是哪个港。</p>');
+        }
         bs.forEach(function (b) {
           const br = self.rateFor(isle, g, b);
+          const nm = b.label || (b.n + ' 号');
           acts.push({
-            label: '缴缆系泊 · ' + b.n + ' 号泊位' + (b.yard ? '（船坞）' : '') + '（' + br + ' 元/日）',
-            sub: b.yard ? '这里能换船型' : '只能停船、补给',
+            label: '缴缆系泊 · ' + nm + '泊位' + (b.yard ? '（船坞）' : '') + '（' + br + ' 元/日）',
+            sub: (b.yard ? '这里能换船型' : '只能停船、补给') + (b.portLabel ? ' · ' + b.portLabel : ''),
             cls: b.yard ? 'main-btn' : '',
-            fn: function () { self.moor(isle, g, b.n); self.openPanel(isle, g); }
+            fn: function () { self.moor(isle, g, b.idx + 1); self.openPanel(isle, g); }
           });
         });
       } else {
@@ -8229,6 +8348,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     },
 
     moor: function (isle, g, berthN) {
+      // berthN 是 1 起的「全岛第几个泊位」编号（跨港口连续），不是港口内的序号
       this.active = true;
       this.isleId = isle.id;
       this.name = isle.name;
@@ -8237,12 +8357,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.daysPaid = 0;
       this.debt = 0;
       const bs = isle.berths || [];
-      this.berth = berthN || (bs.length ? bs[0].n : 1);
+      this.berth = berthN || 1;
       const b = this.berthOf(isle);
       this.rate = this.rateFor(isle, g, b);
       isle.dockCooldown = 0;
       if (g) {
-        g.log('在' + isle.name + (b ? ' ' + b.n + ' 号泊位' : '') + '缴缆系泊，' + this.rate + ' 银元每游戏日。' +
+        g.log('在' + isle.name + (b ? ' ' + (b.label || (b.n + ' 号泊位')) : '') + '缴缆系泊，' + this.rate + ' 银元每游戏日。' +
           (b && b.yard ? '这个泊位带船坞。' : ''), 'info');
         G.UI.toast('缆绳系好了' + (b && b.yard ? '，这里是船坞泊位，可以改船型。' : '。停满一天开始计费，欠费解不开缆。'), 'info');
       }
@@ -10660,18 +10780,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         if (d < shallow) { shallow = d; near = o; }
       }
       let base;
-      const hb = near && near.harbor;
-      if (hb && shallow < hb.basin - near.r) {
+      // 每个港口都挖过泥：从岸边到防波堤是同一块深水盆地
+      const ports = (near && (near.ports || (near.harbor ? [near.harbor] : []))) || [];
+      for (let pi = 0; pi < ports.length; pi++) {
+        const hb = ports[pi];
+        if (shallow >= hb.basin - near.r) continue;
         let diff = Math.atan2(y - near.y, x - near.x) - hb.a;
         diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        if (Math.abs(diff) < hb.half + 0.16) {
-          // 港池是一块挖平的深水，从岸边到防波堤都是同一个深度
-          base = hb.depth;
-        }
+        if (Math.abs(diff) < hb.half + 0.16) { base = hb.depth; break; }
       }
       if (base === undefined) {
         const noise = (Math.sin(x * 0.0013) + Math.cos(y * 0.0017) + 2) / 4;
-        if (shallow < 200) base = Math.max(2.5, 3 + Math.max(0, shallow) * 0.05);
+        if (shallow < 240) base = Math.max(1.8, 2.2 + Math.max(0, shallow) * 0.042);
         else base = 22 + noise * 46;
       }
       // 潮汐：海洋的 tide 在 0.3–1.0 之间，换算成 ±1.1 m 的水深变化
@@ -12428,12 +12548,43 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       return '低潮';
     },
 
+    /** 兜底：任何原因把船推进了岸里，都把它顶回水面，绝不允许「卡死在陆地上」 */
+    shoreGuard: function (g) {
+      if (!g || !g.ship || !G.Isles || !G.Isles.shoreAt) return false;
+      const s = g.ship;
+      const list = G.Isles.list;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
+        const d = U.dist(s.pos.x, s.pos.y, o.x, o.y);
+        if (d > o.r * 2.2 + 60) continue;
+        const ang = Math.atan2(s.pos.y - o.y, s.pos.x - o.x);
+        const shore = G.Isles.shoreAt(o, ang);
+        if (d >= shore - 3) continue;
+        const out = shore + 20;
+        s.pos.x = o.x + Math.cos(ang) * out;
+        s.pos.y = o.y + Math.sin(ang) * out;
+        s.speed = 0;
+        s.throttle = 0;
+        if (G.Isles && G.Isles.list && g.hitCd !== undefined) g.hitCd = Math.max(g.hitCd, 1);
+        if (!this._guardAt || Date.now() - this._guardAt > 4000) {
+          this._guardAt = Date.now();
+          if (G.UI && G.UI.toast) G.UI.toast('船身探进岸里了，已把你顶回水面。', 'warn');
+          if (g.log) g.log('船身探进岸里，自动顶回岸外 20 米的水面。', 'warn');
+        }
+        if (G.Render && G.Render.cam) { G.Render.cam.x = s.pos.x; G.Render.cam.y = s.pos.y; }
+        return true;
+      }
+      return false;
+    },
+
     update: function (dt, g) {
       if (!g || !g.started || !g.ship) return;
       const s = g.ship;
       this.draft = this.draftOf(g);
       this.depth = this.depthAt(g);
       const draft = this.draft;
+      // 卡进陆地是最坏的情况：每帧都检查一遍
+      this.shoreGuard(g);
 
       if (this.aground) {
         // 卡在泥里的船不许动，潮流也推不走
@@ -12790,6 +12941,16 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         if (G.Fishing.openFlag) G.Fishing.close();
         else G.Fishing.open(g);
       });
+      bind('btn-unstick', function () {
+        const g = G.Game.g;
+        if (!g || !g.started) return;
+        if (!G.Game.unstick(g)) {                       // 冷却中 / 找不到深水
+          setTimeout(function () { UI.toastFresh = 0; }, 0);
+        }
+        const left = G.Game.unstickLeft();
+        const cd = document.getElementById('gm-unstick-cd');
+        if (cd) cd.textContent = left > 0 ? Math.ceil(left) + 's' : '';
+      });
       bind('top-gps', function () {
         const g = G.Game.g;
         if (!g) return;
@@ -12959,6 +13120,10 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.buildSetupCrew(p);
       const wrap = document.getElementById('setup-wrap');
       if (wrap) wrap.classList.remove('hidden');
+      this.pickStartPlace(this.startPlace || 'city');
+      document.querySelectorAll('#setup-place [data-place]').forEach(function (b) {
+        b.addEventListener('click', function () { UI.pickStartPlace(b.getAttribute('data-place')); });
+      });
       const input = document.getElementById('setup-player');
       if (input) setTimeout(function () { input.focus(); }, 60);
     },
@@ -12966,6 +13131,18 @@ body.island-open #hud > *:not(#toasts) { display: none; }
     closeSetup: function () {
       const wrap = document.getElementById('setup-wrap');
       if (wrap) wrap.classList.add('hidden');
+    },
+
+    /** 开局地点：city / district / random */
+    startPlace: 'city',
+
+    pickStartPlace: function (v) {
+      this.startPlace = v;
+      const wrap = document.getElementById('setup-place');
+      if (!wrap) return;
+      wrap.querySelectorAll('[data-place]').forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-place') === v);
+      });
     },
 
     startFromSetup: function () {
@@ -12985,7 +13162,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       }
       const profile = G.Profile.save({ player: player, crew: crew });
       this.closeSetup();
-      G.Game.startNew(undefined, { profile: profile });
+      G.Game.startNew(undefined, { profile: profile, place: this.startPlace });
       this.toast('名册已记下。' + player + '，自由海域没有尽头。', 'good');
     },
 
@@ -13462,6 +13639,11 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       }
       const topDay = document.getElementById('top-day');
       if (topDay && G.Life) topDay.textContent = G.Life.date.d;
+      const cdEl = document.getElementById('gm-unstick-cd');
+      if (cdEl && G.Game && G.Game.unstickLeft) {
+        const left = Math.ceil(G.Game.unstickLeft());
+        cdEl.textContent = left > 0 ? left + 's' : '';
+      }
       document.getElementById('top-clock').textContent = U.timeStr(o.s.phase);
       const wname = o.weatherName();
       document.getElementById('top-weather').textContent = wname;
@@ -13565,6 +13747,15 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       setBar('bar-hull', 'val-hull', hull, hull.toFixed(0) + '%');
       setBar('bar-fuel', 'val-fuel', fuelPct, Math.round(fuelPct) + '%');
       setBar('bar-temp', 'val-temp', tempPct, Math.round(s.engineTemp) + '°', tempClass(s.engineTemp));
+      // 车钟：单向前进条，倒车/后退用红字
+      const telePct = Math.round(Math.abs(s.throttle || 0) * 100);
+      const teleEl = document.getElementById('val-tele');
+      setBar('bar-tele', 'val-tele', telePct, telePct + '%');
+      if (teleEl) {
+        const astern = (s.speed < -0.3) || (s.throttle || 0) < -0.01;
+        teleEl.classList.toggle('warn', astern);
+        if (astern) teleEl.textContent = '倒车 ' + Math.abs(s.speed || 0).toFixed(1) + ' 节';
+      }
 
       const r = g.res;
       const food = r.foodFresh + r.foodCan;
@@ -16470,8 +16661,10 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       this.g = g || G.Game.g;
       this.isle = isle;
       this.openFlag = true;
-      this.px = 600;
-      this.py = 640;
+      this.startMode = !!(opts && opts.start);
+      // 开局直接落在码头上、自己的船旁边；登岛则站在小艇边
+      this.px = this.startMode ? this.pierXs()[0] : 600;
+      this.py = this.startMode ? 660 : 640;
       this.vx = this.vy = 0;
       this.visitLoot = {};
       const el = document.getElementById('island');
@@ -16501,8 +16694,24 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       if (opts && opts.tab === 'shop') {
         setTimeout(function () { if (V.openFlag) V.openShop(); }, 60);
       }
-      G.UI.toast('小艇靠上了' + isle.name + '。走到人跟前按 E。', 'info');
+      if (this.startMode) {
+        G.UI.toast('你站在' + isle.name + '的岸上：走到码头边自己的船跟前按 E 上船。', 'info');
+        if (g) g.log('开局：' + isle.name + '。船停在港口的船坞泊位，走到码头边按 E 上船。', 'info');
+      } else {
+        G.UI.toast('小艇靠上了' + isle.name + '。走到人跟前按 E。', 'info');
+      }
       G.Audio.play('splash', 0.5);
+    },
+
+    /** 开局在岸上：走到自己的船边按 E 上船 */
+    board: function () {
+      const g = this.g;
+      this.startMode = false;
+      if (g) g.startOnFoot = false;
+      this.close();
+      G.UI.toast('上了自己的船。船还系在泊位上——推车钟直接走，泊位费按日扣。', 'good');
+      if (g) g.log('登船完毕：' + (this.isle ? this.isle.name : '港口') + '，车钟可以推了。', 'good');
+      G.Audio.play('click', 0.7);
     },
 
     close: function () {
@@ -16529,6 +16738,32 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         : 'BAZAAR · 城市商行';
     },
 
+    /** 岛景里的栈桥位置：有几个港口就有几条栈桥 */
+    pierXs: function () {
+      const isle = this.isle;
+      const n = (isle && isle.ports && isle.ports.length) || 1;
+      return n > 1 ? [600, 700] : [610];
+    },
+
+    /** 自己的船停在第一条栈桥旁边（船头朝上，与栈桥平行） */
+    shipSpot: function () {
+      const px = this.pierXs()[0];
+      return { x: px + 33, y: 690 };
+    },
+
+    /** 能不能走到这个点：沙滩椭圆内 + 栈桥条带（栈桥之外一步都不许下海） */
+    walkable: function (x, y) {
+      if (y > 706) {
+        // 只有栈桥能超出沙滩
+        const okPier = this.pierXs().some(function (px) { return Math.abs(x - px) <= 15 && y <= 740; });
+        if (!okPier) return false;
+      }
+      const nx = (x - SAND.cx) / (SAND.rx - 14);
+      const ny = (y - SAND.cy) / (SAND.ry - 10);
+      if (nx * nx + ny * ny <= 1) return true;
+      return this.pierXs().some(function (px) { return Math.abs(x - px) <= 15 && y >= 612 && y <= 740; });
+    },
+
     propsList: function () {
       const isle = this.isle;
       if (!isle) return [];
@@ -16552,7 +16787,9 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         return out;
       }
       const out = [
-        { kind: 'dock', x: 600, y: 700, label: '小艇（回船）' },
+        this.startMode
+          ? (function () { const sp = V.shipSpot(); return { kind: 'ownship', x: sp.x, y: sp.y, label: '我的船 · 登船' }; })()
+          : { kind: 'dock', x: 600, y: 700, label: '小艇（回船）' },
         { kind: 'npc', x: 648, y: 372, label: isle.npc ? isle.npc.name : '岛民' },
         { kind: 'board', x: 470, y: 330, label: '任务板' },
         { kind: 'shop', x: 772, y: 402, label: '杂货铺' },
@@ -16578,14 +16815,24 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         this.py += dy * 168 * dt;
         this.bob += dt * 9;
       }
-      const nx = (this.px - SAND.cx) / (SAND.rx - 14);
-      const ny = (this.py - SAND.cy) / (SAND.ry - 10);
-      if (nx * nx + ny * ny > 1) {
-        const k = 1 / Math.sqrt(nx * nx + ny * ny);
-        this.px = SAND.cx + nx * k * (SAND.rx - 14);
-        this.py = SAND.cy + ny * k * (SAND.ry - 10);
+      // 港口边缘碰撞：先横后竖各试一次，撞墙就贴着岸边滑，绝不走进海里
+      if (len > 0) {
+        const ox = this.px - dx * 168 * dt, oy = this.py - dy * 168 * dt;
+        if (!this.walkable(this.px, this.py)) {
+          if (this.walkable(ox, this.py)) this.px = ox;
+          else if (this.walkable(this.px, oy)) this.py = oy;
+          else { this.px = ox; this.py = oy; }
+        }
+        const nx = (this.px - SAND.cx) / (SAND.rx - 14);
+        const ny = (this.py - SAND.cy) / (SAND.ry - 10);
+        if (nx * nx + ny * ny > 1) {
+          const k = 1 / Math.sqrt(nx * nx + ny * ny);
+          const cx2 = SAND.cx + nx * k * (SAND.rx - 14);
+          const cy2 = SAND.cy + ny * k * (SAND.ry - 10);
+          if (this.walkable(cx2, cy2)) { this.px = cx2; this.py = cy2; }
+        }
+        this.py = Math.min(this.py, 746);
       }
-      this.py = Math.min(this.py, 706);
 
       this.near = this.findNear();
       this.updateHint();
@@ -16616,7 +16863,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       }
       hint.innerHTML = '<span class="ih-room">' + (n.label || '') + '</span>' +
         '<span class="ih-sub">' + extra + '</span>' +
-        '<span class="ih-key"><b>E</b> ' + (n.kind === 'dock' ? '上小艇回船' : n.kind === 'npc' ? '交谈' : n.kind === 'board' ? '看任务' : n.kind === 'shop' ? '买卖' : n.kind === 'yard' ? '修船' : n.kind === 'container' ? '吊货' : '采集') + '</span>';
+        '<span class="ih-key"><b>E</b> ' + (n.kind === 'ownship' ? '登船' : n.kind === 'dock' ? '上小艇回船' : n.kind === 'npc' ? '交谈' : n.kind === 'board' ? '看任务' : n.kind === 'shop' ? '买卖' : n.kind === 'yard' ? '修船' : n.kind === 'container' ? '吊货' : '采集') + '</span>';
     },
 
     refreshChrome: function () {
@@ -16638,6 +16885,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       const n = this.near || this.findNear();
       if (!n) return;
       const isle = this.isle;
+      if (n.kind === 'ownship') { this.board(); return; }
       if (n.kind === 'dock') { this.close(); return; }
       if (n.kind === 'npc') { this.openNpc(); return; }
       if (n.kind === 'board') { this.openBoard(); return; }
@@ -17291,7 +17539,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         });
 
         // 码头：港口两条栈桥加吊机，街区一条货运栈桥，城市一条客栈桥加灯柱
-        const piers = town === 'port' ? [600, 700] : [610];
+        const piers = this.pierXs();
         piers.forEach(function (px, i) {
           ctx.fillStyle = '#6b4a2c';
           ctx.strokeStyle = '#3a2515';
@@ -17525,6 +17773,50 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           ctx.font = '10px "Courier New", "PingFang SC", monospace';
           ctx.textAlign = 'center';
           ctx.fillText('小艇', p.x, p.y + 12);
+          ctx.textAlign = 'left';
+        }
+        if (p.kind === 'ownship') {
+          // 自己的船：比小艇大一圈的船身，船头朝上、和栈桥平行地贴着
+          ctx.save();
+          ctx.translate(p.x, p.y - 6);
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillStyle = '#7a5a38';
+          ctx.beginPath();
+          ctx.moveTo(-54, -13); ctx.lineTo(46, -13);
+          ctx.quadraticCurveTo(60, 0, 46, 13);
+          ctx.lineTo(-54, 13);
+          ctx.quadraticCurveTo(-64, 0, -54, -13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(28,20,12,0.65)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.fillStyle = '#3d4a50';
+          ctx.fillRect(-38, -8, 34, 16);
+          ctx.fillStyle = '#8f6d44';
+          ctx.fillRect(-30, -10, 16, 20);
+          // 桅杆与系缆
+          ctx.strokeStyle = 'rgba(240,228,190,0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-8, -13); ctx.lineTo(-8, 1);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, 13); ctx.lineTo(0, 22);
+          ctx.stroke();
+          ctx.restore();
+          ctx.font = '10px "Courier New", "PingFang SC", monospace';
+          ctx.textAlign = 'center';
+          const nm = (G.Game && G.Game.g && G.Game.g.ship && G.Game.g.ship.name) ? G.Game.g.ship.name : '我的船';
+          const tw = ctx.measureText(nm).width;
+          ctx.fillStyle = 'rgba(8,22,28,0.78)';
+          ctx.fillRect(p.x - tw / 2 - 6, p.y - 42, tw + 12, 15);
+          ctx.strokeStyle = 'rgba(232,192,122,0.45)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(p.x - tw / 2 - 6, p.y - 42, tw + 12, 15);
+          ctx.fillStyle = 'rgba(232,192,122,0.95)';
+          ctx.fillText(nm, p.x, p.y - 31);
           ctx.textAlign = 'left';
         }
       });
@@ -18357,11 +18649,12 @@ body.island-open #hud > *:not(#toasts) { display: none; }
             ctx.fillStyle = line;
             ctx.fillRect(x - 2, y - rr - 6, 4, 4);
           }
-          // 港区：一段深水弧线，泊位区没有浅滩
-          if (o.harbor) {
-            const hb = o.harbor;
+          // 港区：每个港口一段深水弧线，泊位区没有浅滩
+          const rp = o.ports || (o.harbor ? [o.harbor] : []);
+          for (let qi = 0; qi < rp.length; qi++) {
+            const hb = rp[qi];
             ctx.strokeStyle = o.town === 'district' ? 'rgba(217,138,92,0.85)' : 'rgba(232,192,122,0.85)';
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = hb.main === false ? 1.7 : 2.4;
             ctx.beginPath();
             ctx.arc(x, y, o.r * s + 3, hb.a - hb.half, hb.a + hb.half);
             ctx.stroke();
@@ -18369,7 +18662,7 @@ body.island-open #hud > *:not(#toasts) { display: none; }
             const lx = x + Math.cos(hb.a) * (o.r * s + 12);
             const ly = y + Math.sin(hb.a) * (o.r * s + 12);
             ctx.fillStyle = 'rgba(232,192,122,0.6)';
-            ctx.fillText('港区', lx - 8, ly + 3);
+            ctx.fillText(hb.main === false ? '小港' : '港区', lx - 8, ly + 3);
           }
         }
         if (o.kind === 'big' || o.kind === 'rig' || s > 0.25) {
@@ -18784,9 +19077,50 @@ body.island-open #hud > *:not(#toasts) { display: none; }
       G.Isles.spawn('small', g, 620, 820);
       G.Isles.spawn('big', g, 1250, 1850);
       G.Isles.spawn('rig', g, 1600, 2100);
+      // 保证世界里至少各有一座城市和街区，开局选地点才有得选
+      (function () {
+        for (let round = 0; round < 3; round++) {
+          let hasCity = false, hasDist = false;
+          for (let i = 0; i < G.Isles.list.length; i++) {
+            const o = G.Isles.list[i];
+            if (o.kind !== 'big') continue;
+            if ((o.town || 'city') === 'city') hasCity = true; else hasDist = true;
+          }
+          if (hasCity && hasDist) break;
+          G.Isles.spawn('big', g, 2600, 4200, hasCity ? 'district' : 'city');
+        }
+      })();
       for (let i = 0; i < G.Isles.list.length; i++) {
         if (G.Isles.list[i].kind === 'big') G.Econ.stockIsland(G.Isles.list[i], g);
       }
+      // 开局地点：在选定的城市/街区开局——船停在该城的船坞泊位，玩家先在岸上
+      let startIsle = null;
+      if (opts.place) {
+        const want = opts.place === 'random' ? (Math.random() < 0.5 ? 'city' : 'district') : opts.place;
+        const cand = G.Isles.list.filter(function (o) {
+          return o.kind === 'big' && (o.town || 'city') === want;
+        });
+        const pool = cand.length ? cand : G.Isles.list.filter(function (o) { return o.kind === 'big'; });
+        if (pool.length) startIsle = pool[Math.floor(Math.random() * pool.length)];
+      }
+      if (startIsle) {
+        const bs = startIsle.berths || [];
+        const yard = bs.filter(function (b) { return b.yard; })[0] || bs[0];
+        const a = yard ? yard.a : startIsle.dockA;
+        const shore = G.Isles.shoreAt(startIsle, a);
+        const s0 = g.ship;
+        s0.pos.x = startIsle.x + Math.cos(a) * (shore + 30);
+        s0.pos.y = startIsle.y + Math.sin(a) * (shore + 30);
+        s0.heading = a + Math.PI / 2;
+        s0.speed = 0;
+        s0.throttle = 0;
+        if (G.Moor) G.Moor.moor(startIsle, g, yard ? yard.idx + 1 : 1);
+        g.startOnFoot = true;
+        g.startIsleId = startIsle.id;
+        G.Render.cam.x = s0.pos.x;
+        G.Render.cam.y = s0.pos.y;
+      }
+
       // 出航前买过一张图：最近的一座有人岛算已知，其余自己瞭望
       if (G.GPS) {
         let near = null, nd = 1e9;
@@ -18831,6 +19165,13 @@ body.island-open #hud > *:not(#toasts) { display: none; }
         G.UI.closeSetup();
         g.paused = false;
         this.tutorial();
+        if (startIsle && G.IsleView) {
+          const isle0 = startIsle;
+          setTimeout(function () {
+            if (!G.IsleView || G.IsleView.openFlag) return;
+            G.IsleView.open(isle0, g, { start: true });
+          }, 160);
+        }
       }
       return g;
     },
@@ -19131,6 +19472,72 @@ body.island-open #hud > *:not(#toasts) { display: none; }
           G.Audio.play('splash', 0.6);
         }
       }
+    },
+
+    /** 脱离卡死：传送到最近一处 10 m 以深的水，用完冷却 120 秒 */
+    UNSTICK_CD: 120000,
+    _unstickAt: 0,
+
+    unstickLeft: function () {
+      return Math.max(0, (this._unstickAt - Date.now()) / 1000);
+    },
+
+    /** 从船位往外一圈圈找：水深够、不在岛里、不在礁石里 */
+    findDeepWater: function (g, minDepth) {
+      const s = g.ship;
+      const isles = (G.Isles && G.Isles.list) || [];
+      for (let ring = 1; ring <= 96; ring++) {
+        const d = ring * 42;
+        const step = ring < 6 ? 16 : 28;
+        const off = (ring % 2) * (Math.PI / step);
+        for (let k = 0; k < step; k++) {
+          const a = off + k / step * U.PI2;
+          const x = s.pos.x + Math.cos(a) * d;
+          const y = s.pos.y + Math.sin(a) * d;
+          let inside = false;
+          for (let i = 0; i < isles.length; i++) {
+            const o = isles[i];
+            const dd = U.dist(x, y, o.x, o.y);
+            if (dd > o.r * 1.9 + 80) continue;
+            const ang = Math.atan2(y - o.y, x - o.x);
+            if (dd < G.Isles.radiusAt(o, ang) + 70) { inside = true; break; }
+          }
+          if (inside) continue;
+          if (G.Anchor && G.Anchor.depthAtPoint(g, x, y) >= minDepth) return { x: x, y: y, d: d };
+        }
+      }
+      return null;
+    },
+
+    unstick: function (g) {
+      g = g || this.g;
+      if (!g || !g.ship) return false;
+      const left = this.unstickLeft();
+      if (left > 0) {
+        G.UI.toast('脱离卡死还在冷却：还要等 ' + Math.ceil(left) + ' 秒。', 'warn');
+        return false;
+      }
+      const spot = this.findDeepWater(g, 10);
+      if (!spot) {
+        G.UI.toast('附近 4 公里内没有 10 m 深的水，先往开阔处漂一段再试。', 'bad');
+        return false;
+      }
+      const s = g.ship;
+      s.pos.x = spot.x;
+      s.pos.y = spot.y;
+      s.speed = 0;
+      if (typeof s.rudder === 'number') s.rudder = 0;
+      if (G.Ground && G.Ground.reset) G.Ground.reset(g);
+      if (G.Anchor && G.Anchor.holding && G.Anchor.raise) G.Anchor.raise(g);
+      g.hitCd = 2;                                   // 刚落地别再立刻擦碰一次
+      g.dock = null;
+      G.Render.cam.x = s.pos.x;
+      G.Render.cam.y = s.pos.y;
+      this._unstickAt = Date.now() + this.UNSTICK_CD;
+      const m = Math.round(spot.d);
+      g.log('拖船把船从卡死处拖到 ' + m + ' 米外的深水（水深 10 m 以上）。', 'info');
+      G.UI.toast('已拖到最近 10 m 水深处：' + m + ' 米外。冷却 120 秒。', 'good');
+      return true;
     },
 
     pushOut: function (s, ox, oy, radius) {
